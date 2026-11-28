@@ -130,7 +130,7 @@ class EnginePoller(private val scope: CoroutineScope) {
             )
 
         val current = input.previous
-        val newPos = state?.get("positionMs")?.jsonPrimitive?.content?.toLongOrNull()
+        val newPos = state?.get("positionMs")?.jsonPrimitive?.content?.toDoubleOrNull()?.toLong()
             ?.let { it / 1000L * 1000L } ?: 0L
         val newPattern =
             if (input.loaded) {
@@ -152,7 +152,7 @@ class EnginePoller(private val scope: CoroutineScope) {
                 playing = input.playing,
                 positionMs = newPos,
                 durationMs =
-                    state?.get("durationMs")?.jsonPrimitive?.content?.toLongOrNull()
+                    state?.get("durationMs")?.jsonPrimitive?.content?.toDoubleOrNull()?.toLong()
                         ?: input.durationMs,
                 spatialAvailable = input.spatialInfo.available,
                 spatialEnabled = input.spatialInfo.enabled,

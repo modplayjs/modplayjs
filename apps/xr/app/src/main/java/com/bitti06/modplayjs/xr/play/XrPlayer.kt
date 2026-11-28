@@ -2368,7 +2368,7 @@ class XrPlayer(
         runCatching {
             val eng = engine ?: return 0L
             Json.parseToJsonElement(eng.snapshot()).jsonObject["state"]?.jsonObject
-                ?.get(key)?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+                ?.get(key)?.jsonPrimitive?.content?.toDoubleOrNull()?.toLong() ?: 0L
         }.getOrDefault(0L)
 
     companion object {
