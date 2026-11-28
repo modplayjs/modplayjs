@@ -610,12 +610,11 @@ function cellText(
  * The pattern at an order position, as preformatted cells. Fetched on demand:
  * rows x channels strings is far too much for the 4 Hz snapshot.
  */
-function patternObject(order: number): AndroidPattern {
+function patternObject(patArg: number): AndroidPattern {
   const mod = core.module;
-  const empty: AndroidPattern = { pattern: order, rows: 0, channels: 0, cells: [] };
+  const empty: AndroidPattern = { pattern: patArg, rows: 0, channels: 0, cells: [] };
   if (!mod) return empty;
-  const orderIndex = order >= 0 ? order : core.playState.ord;
-  const patIndex = mod.xxo[orderIndex] ?? orderIndex;
+  const patIndex = patArg >= 0 ? patArg : (mod.xxo[core.playState.ord] ?? 0);
   const pat = mod.patterns[patIndex];
   if (!pat) return empty;
   const channels = mod.chn;
@@ -625,7 +624,7 @@ function patternObject(order: number): AndroidPattern {
       cells[row * channels + ch] = cellText(pat.tracks[ch]?.event?.[row]);
     }
   }
-  return { pattern: orderIndex, rows: pat.rows, channels, cells };
+  return { pattern: patIndex, rows: pat.rows, channels, cells };
 }
 
 /**
