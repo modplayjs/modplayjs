@@ -535,10 +535,32 @@ class XrActivity : AppSystemActivity(), XrHost {
             if (wallHit != null) {
                 val p = wallHit.hitPosition
                 val n = wallHit.hitNormal
-                // kind 0 = wall: effectively infinite rectangle.
-                records.add(0f); records.add(p.x); records.add(p.y); records.add(p.z)
-                records.add(n.x); records.add(n.y); records.add(n.z)
-                records.add(100f); records.add(100f)
+                // Deduplicate coplanar wall hits: 72 rays hit the same flat wall
+                // ~18 times; keeping duplicates stacks 6 identical reflection taps
+                // on one bus (+15 dB comb filtering).
+                val planeD = p.x * n.x + p.y * n.y + p.z * n.z
+                var duplicate = false
+                var j = 0
+                while (j + 8 < records.size) {
+                    val enX = records[j + 4]
+                    val enY = records[j + 5]
+                    val enZ = records[j + 6]
+                    val dot = n.x * enX + n.y * enY + n.z * enZ
+                    if (dot > 0.98f) {
+                        val existingD = records[j + 1] * enX + records[j + 2] * enY + records[j + 3] * enZ
+                        if (kotlin.math.abs(planeD - existingD) < 0.25f) {
+                            duplicate = true
+                            break
+                        }
+                    }
+                    j += 9
+                }
+                if (!duplicate) {
+                    // kind 0 = wall: effectively infinite rectangle.
+                    records.add(0f); records.add(p.x); records.add(p.y); records.add(p.z)
+                    records.add(n.x); records.add(n.y); records.add(n.z)
+                    records.add(100f); records.add(100f)
+                }
             }
         }
         player.setWallDistances(distances)

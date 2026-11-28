@@ -1492,7 +1492,8 @@ class XrPlayer(
      */
     private fun reflectionTaps(source: Vector3, listener: Vector3, direct: Float): List<FloatArray> {
         val rec = reflectors
-        if (rec.isEmpty()) return emptyList()
+        if (rec.isEmpty() || wetPercent <= 0) return emptyList()
+        val wetScale = (wetPercent / 100f).coerceIn(0f, 1f)
         val cY = kotlin.math.cos(ringYawRad)
         val sY = kotlin.math.sin(ringYawRad)
         val cT = kotlin.math.cos(tiltApplied)
@@ -1561,7 +1562,7 @@ class XrPlayer(
                     REFLECT_KIND_VOLUME -> 0.6f
                     else -> 0.5f
                 }
-            val gain = reflectivity * (1f / maxOf(path, 1f)).coerceIn(0.05f, 1f)
+            val gain = reflectivity * wetScale * (1f / maxOf(path, 1f)).coerceIn(0.05f, 1f)
             val delay = maxOf((path - direct) / SPEED_OF_SOUND, 0.002f)
 
             // Nearest ring bus to the image direction, in the stage frame
