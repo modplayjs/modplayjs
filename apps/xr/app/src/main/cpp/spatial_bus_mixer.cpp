@@ -72,6 +72,27 @@ inline float softClip(float x) {
 }
 } // namespace
 
+void SpatialBusMixer::softLimit(const float* src, float* dst, int n, float headroom) {
+    if (!dst) return;
+    int i = 0;
+#if defined(__ARM_NEON)
+    const float32x4_t vHead = vdupq_n_f32(headroom);
+    const float32x4_t vLo = vdupq_n_f32(-1.2f);
+    const float32x4_t vHi = vdupq_n_f32(1.2f);
+    const float32x4_t vThird = vdupq_n_f32(1.f / 3.f);
+    for (; i + 4 <= n; i += 4) {
+        float32x4_t x = vmulq_f32(vld1q_f32(src + i), vHead);
+        x = vminq_f32(vmaxq_f32(x, vLo), vHi);
+        const float32x4_t x2 = vmulq_f32(x, x);
+        const float32x4_t x3 = vmulq_f32(x2, x);
+        vst1q_f32(dst + i, vmlsq_f32(x, x3, vThird));
+    }
+#endif
+    for (; i < n; ++i) {
+        dst[i] = softClip(src[i] * headroom);
+    }
+}
+
 void SpatialBusMixer::toPcm16(const float* src, int16_t* dst, int n, float headroom) {
     if (!dst) return;
     int i = 0;

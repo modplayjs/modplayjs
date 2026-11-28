@@ -863,18 +863,12 @@ class XrPlayer(
             return
         }
         val n = frames.size
-        // Hot loop: inline clamp, no per-sample Math.abs/max calls.
-        for (i in 0 until n) {
-            val v = frames[i]
-            val c = if (v > 1f) 1f else if (v < -1f) -1f else v
-            scratchShort[i] = (c * 32767f).toInt().toShort()
-        }
         val out = outputs.firstOrNull()?.track
         if (out == null) {
             outputMode = 0
             return
         }
-        out.write(scratchShort, 0, n, AudioTrack.WRITE_BLOCKING)
+        out.write(frames, 0, n, AudioTrack.WRITE_BLOCKING)
     }
 
     /**
@@ -1277,7 +1271,7 @@ class XrPlayer(
      */
     private fun newTrack(channelMask: Int, sessionId: Int?, channels: Int = 1): AudioTrack {
         val minBuf =
-            AudioTrack.getMinBufferSize(SAMPLE_RATE, channelMask, AudioFormat.ENCODING_PCM_16BIT)
+            AudioTrack.getMinBufferSize(SAMPLE_RATE, channelMask, AudioFormat.ENCODING_PCM_FLOAT)
                 .takeIf { it > 0 } ?: 0
         val fourBlocks = BLOCK * 4 * channels * BYTES_PER_SAMPLE
         val builder = AudioTrack.Builder()
@@ -1289,7 +1283,7 @@ class XrPlayer(
             )
             .setAudioFormat(
                 AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
                     .setSampleRate(SAMPLE_RATE)
                     .setChannelMask(channelMask)
                     .build(),
@@ -2374,8 +2368,8 @@ class XrPlayer(
         private const val TAG = "modplay-xr"
         const val SAMPLE_RATE = 48000
         const val BLOCK = 960
-        /** PCM 16-bit: the only encoding this player creates. */
-        private const val BYTES_PER_SAMPLE = 2
+        /** PCM 32-bit float end-to-end: matches Android AudioFlinger native float32 mixer. */
+        private const val BYTES_PER_SAMPLE = 4
         private const val REGISTER_BASE = 1000
 
         /** Fixed spatial bus ring. 32 buses = 11.25 degrees between neighbours. */

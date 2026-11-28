@@ -310,8 +310,8 @@ Java_com_bitti06_modplayjs_engine_V8Engine_nativeDestroy(JNIEnv*, jobject, jlong
 
 static std::mutex g_busMutex;
 static SpatialBusMixer* g_busMixer = nullptr;
-static int16_t* g_busPcm[SpatialBusMixer::kMaxBuses] = {};
-static int16_t* g_reverbPcm = nullptr;
+static float* g_busPcm[SpatialBusMixer::kMaxBuses] = {};
+static float* g_reverbPcm = nullptr;
 static float* g_busFloat = nullptr;
 static float* g_reverbFloat = nullptr;
 static std::vector<float> g_stemScratch;
@@ -349,11 +349,11 @@ Java_com_bitti06_modplayjs_engine_V8Engine_nativeStartSpatialBuses(
 
     for (int i = 0; i < g_busCount; ++i) {
         jobject buf = env->GetObjectArrayElement(buffers, i);
-        g_busPcm[i] = buf ? static_cast<int16_t*>(env->GetDirectBufferAddress(buf)) : nullptr;
+        g_busPcm[i] = buf ? static_cast<float*>(env->GetDirectBufferAddress(buf)) : nullptr;
         if (buf) env->DeleteLocalRef(buf);
     }
     g_reverbPcm = reverbBuffer
-        ? static_cast<int16_t*>(env->GetDirectBufferAddress(reverbBuffer))
+        ? static_cast<float*>(env->GetDirectBufferAddress(reverbBuffer))
         : nullptr;
 
     LOGI("spatial buses: %d of %d, %d frames, reverb %s", g_busCount, int(buses),
@@ -433,12 +433,12 @@ Java_com_bitti06_modplayjs_engine_V8Engine_nativeMixSpatial(
     g_busMixer->mix(g_stemScratch.data(), sources, frames, g_busFloat);
 
     for (int b = 0; b < g_busCount; ++b) {
-        SpatialBusMixer::toPcm16(g_busFloat + size_t(b) * size_t(frames), g_busPcm[b], frames,
-                                 0.5f);
+        SpatialBusMixer::softLimit(g_busFloat + size_t(b) * size_t(frames), g_busPcm[b], frames,
+                                   0.5f);
     }
     if (g_reverbPcm) {
         g_busMixer->renderReverb(g_busFloat, frames, g_reverbFloat);
-        SpatialBusMixer::toPcm16(g_reverbFloat, g_reverbPcm, frames * 4, 0.8f);
+        SpatialBusMixer::softLimit(g_reverbFloat, g_reverbPcm, frames * 4, 0.8f);
     }
     return 0;
 }

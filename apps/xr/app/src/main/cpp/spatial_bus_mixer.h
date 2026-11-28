@@ -83,7 +83,10 @@ public:
     /** Room reverb from the finished buses, interleaved W,Y,Z,X (AmbiX). */
     void renderReverb(const float* busOut, int frames, float* interleaved);
 
-    /** Soft-knee limit and 16-bit conversion, used at the JNI boundary. */
+    /** Soft-knee limit into float32 output, used at the JNI boundary. */
+    static void softLimit(const float* src, float* dst, int n, float headroom);
+
+    /** Soft-knee limit and 16-bit conversion (legacy helper). */
     static void toPcm16(const float* src, int16_t* dst, int n, float headroom);
 
     int busCount() const { return buses_; }
