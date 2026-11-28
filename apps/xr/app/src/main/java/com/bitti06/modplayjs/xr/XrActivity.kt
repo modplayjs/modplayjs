@@ -717,6 +717,7 @@ class XrActivity : AppSystemActivity(), XrHost {
 
     override fun resetLayout() {
         panelHost.reset()
+        player.resetMarkers()
     }
 
     override fun setPassthrough(on: Boolean) {

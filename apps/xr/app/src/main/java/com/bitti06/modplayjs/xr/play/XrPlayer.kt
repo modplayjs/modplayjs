@@ -1708,12 +1708,43 @@ class XrPlayer(
                 try {
                     val p = t.transform.t
                     next[i] = Vector3(p.x, p.y, p.z)
+                    val lp = Vector3(p.x, p.y + MARKER_LABEL_OFFSET, p.z)
+                    if (i < labelPoints.size) labelPoints[i] = lp
+                    if (i < labelYaw.size) labelYaw[i] = Float.NaN
+                    markerLabels.getOrNull(i)?.let { setLabelPose(it, lp, i) }
+                } finally {
+                    runCatching { t.recycle() }
+                }
+            } else {
+                // Keep label bound to the marker even after release (e.g. if the
+                // ball stays where it was dropped until the next layout reset).
+                val t = runCatching { marker.getComponent<Transform>() }.getOrNull() ?: continue
+                try {
+                    val p = t.transform.t
+                    val prev = labelPoints.getOrNull(i)
+                    val targetY = p.y + MARKER_LABEL_OFFSET
+                    if (prev == null ||
+                        kotlin.math.abs(prev.x - p.x) > 1e-4f ||
+                        kotlin.math.abs(prev.y - targetY) > 1e-4f ||
+                        kotlin.math.abs(prev.z - p.z) > 1e-4f
+                    ) {
+                        val lp = Vector3(p.x, targetY, p.z)
+                        if (i < labelPoints.size) labelPoints[i] = lp
+                        if (i < labelYaw.size) labelYaw[i] = Float.NaN
+                        markerLabels.getOrNull(i)?.let { setLabelPose(it, lp, i) }
+                    }
                 } finally {
                     runCatching { t.recycle() }
                 }
             }
         }
         grabOverrides = next
+    }
+
+    /** Reset any grabbed/moved channel markers back to their geometric ring positions. */
+    fun resetMarkers() {
+        grabOverrides = arrayOfNulls(MAX_SOURCES)
+        submit { applyPositions() }
     }
 
     /**
