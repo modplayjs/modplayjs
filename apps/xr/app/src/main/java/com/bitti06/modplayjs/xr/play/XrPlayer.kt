@@ -2405,7 +2405,7 @@ class XrPlayer(
          * Smooth playhead polling (~28 Hz) so high BPM tracks step smoothly
          * without multi-row jumps or coroutine cancellation stalls.
          */
-        private const val PLAYHEAD_MS = 35L
+        private const val PLAYHEAD_MS = 16L
 
         /** Marker levels: fast enough to follow the music, slow enough to be cheap. */
         private const val MARKER_MS = 40L

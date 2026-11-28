@@ -42,6 +42,8 @@ import com.bitti06.modplayjs.xr.ui.panel.Chip
 import com.bitti06.modplayjs.xr.ui.panel.EmptyNote
 import com.bitti06.modplayjs.xr.ui.panel.PanelScaffold
 import com.bitti06.modplayjs.xr.ui.panel.PanelTokens
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.bitti06.modplayjs.xr.ui.panel.SettingsButton
 
 private enum class Filter(@get:StringRes val label: Int) {
@@ -59,7 +61,11 @@ private enum class Sort(@get:StringRes val label: Int) {
 
 @Composable
 fun LibraryPanel() {
-    val state by XrStore.state.collectAsState()
+    val currentPlayingUri by remember {
+        XrStore.state
+            .map { it.queue.tracks.getOrNull(it.queue.index)?.uriString }
+            .distinctUntilChanged()
+    }.collectAsState(initial = null)
     val version by XrStore.libraryVersion.collectAsState()
     val recentsVersion by XrStore.recentsVersion.collectAsState()
     val result by XrStore.libraryTracks.collectAsState()
@@ -331,12 +337,11 @@ fun LibraryPanel() {
                         },
                     )
                 } else {
-                    val currentPlayingUri = state.queue.tracks.getOrNull(state.queue.index)?.uriString
                     LazyColumn(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        items(shown, key = { it.uriString }) { track ->
+                        items(shown, key = { it.uriString }, contentType = { "track" }) { track ->
                             val isFav = remember(favorites, track.uriString) { track.uriString in favorites }
                             val isPlaying = track.uriString == currentPlayingUri
                             TrackRow(
