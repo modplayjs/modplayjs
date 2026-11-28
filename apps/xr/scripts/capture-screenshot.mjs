@@ -68,29 +68,41 @@ function promptScreenshot() {
 
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const label = input ? input.replace(/[^a-zA-Z0-9_-]/g, '_') : 'quest_2d';
-    const filename = `screenshot_2d_${width}x${height}_${label}_${timestamp}.png`;
+    const filename = `screenshot_2d_${width}x${height}_${label}_${timestamp}.jpg`;
     const targetPath = path.join(outDir, filename);
 
-    console.log(`Capturing single-eye 2D screenshot from Quest...`);
+    console.log(`Triggering Quest 2D camera capture...`);
     try {
       let captured = false;
+
+      // Method 1: Trigger Quest System Camera Broadcast & Pull Latest Screenshot
       try {
-        execSync(`metavr capture screenshot --width ${width} --height ${height} --method metacam -o "${targetPath}"`, { stdio: 'ignore' });
-        if (fs.existsSync(targetPath) && fs.statSync(targetPath).size > 0) {
-          captured = true;
+        const beforeLatest = execSync(`${adb} shell "ls -t /sdcard/Oculus/Screenshots/*.jpg 2>/dev/null | head -n 1"`).toString().trim();
+        execSync(`${adb} shell "am broadcast -a com.oculus.vrpowermanager.capture_screenshot"`, { stdio: 'ignore' });
+        execSync(`${adb} shell "sleep 1.2"`, { stdio: 'ignore' });
+        const afterLatest = execSync(`${adb} shell "ls -t /sdcard/Oculus/Screenshots/*.jpg 2>/dev/null | head -n 1"`).toString().trim();
+
+        if (afterLatest && afterLatest !== beforeLatest) {
+          execSync(`${adb} pull "${afterLatest}" "${targetPath}"`, { stdio: 'ignore' });
+          if (fs.existsSync(targetPath) && fs.statSync(targetPath).size > 0) {
+            captured = true;
+          }
         }
       } catch {}
 
+      // Method 2: Fallback to screencap
       if (!captured) {
+        const pngPath = targetPath.replace(/\.jpg$/, '.png');
         const tempDevicePath = `/sdcard/screenshot_temp.png`;
         execSync(`${adb} shell screencap -p ${tempDevicePath}`);
-        execSync(`${adb} pull ${tempDevicePath} "${targetPath}"`);
+        execSync(`${adb} pull ${tempDevicePath} "${pngPath}"`);
         execSync(`${adb} shell rm ${tempDevicePath}`);
       }
 
-      if (fs.existsSync(targetPath)) {
-        const stats = fs.statSync(targetPath);
-        console.log(`✅ Saved 2D Screenshot: ${targetPath} (${(stats.size / 1024).toFixed(1)} KB)\n`);
+      const finalFile = fs.existsSync(targetPath) ? targetPath : targetPath.replace(/\.jpg$/, '.png');
+      if (fs.existsSync(finalFile)) {
+        const stats = fs.statSync(finalFile);
+        console.log(`✅ Saved 2D Screenshot: ${finalFile} (${(stats.size / 1024).toFixed(1)} KB)\n`);
       } else {
         console.error('❌ Failed to save screenshot file.\n');
       }
