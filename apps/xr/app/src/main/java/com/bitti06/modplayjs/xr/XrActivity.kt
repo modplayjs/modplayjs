@@ -8,7 +8,12 @@ import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import com.bitti06.modplayjs.engine.ModuleCatalog
 import com.bitti06.modplayjs.xr.input.ControllerInputSystem
 import com.bitti06.modplayjs.xr.input.PushPullGrabSystem
@@ -94,6 +99,7 @@ class XrActivity : AppSystemActivity(), XrHost {
      * without this a show/hide cycle would leave a composition behind.
      */
     private val panelViews = HashMap<Entity, ComposeView>()
+    private val panelConfig = mutableStateOf<Configuration?>(null)
 
     private var resumeOnMount = false
     private var resumeAfterPause = false
@@ -150,7 +156,18 @@ class XrActivity : AppSystemActivity(), XrHost {
                     entity.setComponent(IsdkGrabbable(enabled = placement.free))
                     ComposeView(ctx).apply {
                         setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                        setContent { XrTheme { PanelContent(spec) } }
+                        setContent {
+                            val cfg = panelConfig.value
+                            val localizedCtx = remember(cfg) {
+                                if (cfg != null) ctx.createConfigurationContext(cfg) else ctx
+                            }
+                            CompositionLocalProvider(
+                                LocalContext provides localizedCtx,
+                                LocalConfiguration provides (cfg ?: LocalConfiguration.current),
+                            ) {
+                                XrTheme { PanelContent(spec) }
+                            }
+                        }
                         panelViews[entity] = this
                     }
                 },
@@ -223,6 +240,7 @@ class XrActivity : AppSystemActivity(), XrHost {
         super.onConfigurationChanged(newConfig)
         // Propagate locale/config changes to spatial ComposeView panels without
         // recreating the Activity (recreating AppSystemActivity tears down HSR).
+        panelConfig.value = Configuration(newConfig)
         for (view in panelViews.values) {
             view.dispatchConfigurationChanged(newConfig)
         }
