@@ -160,7 +160,7 @@ class EnginePoller(private val scope: CoroutineScope) {
                 azimuths = input.spatialInfo.azimuths,
                 elevations = input.spatialInfo.directions.map { it.elevation },
                 debugSources = input.debugVisible,
-                levels = if (input.debugVisible) input.levels.toList() else emptyList(),
+                levels = if (input.debugVisible || input.settings.view.visualizer != "off") input.levels.toList() else emptyList(),
                 volume = input.settings.transport.volume,
                 solo = snap?.get("soloChannel")?.jsonPrimitive?.content?.toIntOrNull() ?: -1,
                 muted =

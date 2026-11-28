@@ -890,7 +890,7 @@ class XrPlayer(
         val eng = engine ?: return
         if (channels <= 0 || !busesReady || busTracks.isEmpty()) return
 
-        if (debugVisible) {
+        if (debugVisible || settings.view.visualizer != "off") {
             if (levels.size != channels) levels = FloatArray(channels)
             for (ch in 0 until channels) {
                 var peak = 0f
@@ -972,7 +972,7 @@ class XrPlayer(
         outputMode = 2
         if (busGraphReady) startBuses()
         pushSources()
-        if (debugVisible) {
+        if (debugVisible || settings.view.visualizer != "off") {
             // A pure spatial toggle keeps the channel markers: same channel
             // count, so reposition instead of rebuilding (a rebuild would
             // drop a marker the user is holding and flicker the labels).
@@ -1040,6 +1040,7 @@ class XrPlayer(
         reverbTrack = reverb
         reverbBuffer = reverbBuf
         engine?.setSpatialWet(wetPercent)
+        engine?.setSpatialOcclusionMode(occlusionMode)
         engine?.setSpatialRoom(roomWidth, roomDepth, roomHeight, ROOM_ABSORPTION)
         engine?.setSpatialBuses(busDirectionArray(settings.mixer.layout))
         placedLayout = settings.mixer.layout

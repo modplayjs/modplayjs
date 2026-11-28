@@ -56,24 +56,10 @@ private const val NOTE_EMPTY = "..."
 private const val FIELD_EMPTY = ".."
 private const val EMPTY_CELL = "... .. .. ..."
 
-/** Fast replacement of dot sequences without regex allocations. */
+/** Fast replacement of dot placeholders with spaces, preserving fixed column width. */
 private fun stripDotsFast(raw: String): String {
     if (!raw.contains('.')) return raw
-    val sb = StringBuilder(raw.length)
-    var inDots = false
-    for (i in raw.indices) {
-        val c = raw[i]
-        if (c == '.') {
-            if (!inDots) {
-                sb.append("...")
-                inDots = true
-            }
-        } else {
-            inDots = false
-            sb.append(c)
-        }
-    }
-    return sb.toString()
+    return raw.replace('.', ' ')
 }
 
 /**

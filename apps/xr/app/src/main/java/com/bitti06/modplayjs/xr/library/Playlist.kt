@@ -43,15 +43,19 @@ class Playlist(
         load()
     }
 
-    /** Called by the player when the module ends. */
-    fun onEnded() {
-        version.value += 1
+    private fun syncPlaybackSettings() {
         player.settingsSnapshot().playback.let {
             repeat = it.repeat
             shuffle = it.shuffle
             autoAdvance = it.autoAdvance
             jamMode = it.jamMode
         }
+    }
+
+    /** Called by the player when the module ends. */
+    fun onEnded() {
+        version.value += 1
+        syncPlaybackSettings()
         when (repeat) {
             "one" -> load()
             "all" -> next()
@@ -61,6 +65,7 @@ class Playlist(
 
     fun next() {
         if (tracks.isEmpty()) return
+        syncPlaybackSettings()
         index =
             if (shuffle && tracks.size > 1) {
                 var next = index
@@ -83,6 +88,7 @@ class Playlist(
     private fun load() {
         val track = tracks.getOrNull(index) ?: return
         try {
+            syncPlaybackSettings()
             val bytes = library.read(track)
             player.load(bytes, track.filename, track.format, autoPlay = true)
             player.setJamMode(jamMode)

@@ -94,7 +94,11 @@ fun DetailsPanel() {
                     )
             }
         Column(
-            modifier = Modifier.fillMaxSize().padding(PanelTokens.GapLg),
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(PanelTokens.Radius))
+                .background(PanelTokens.Surface)
+                .padding(PanelTokens.GapLg),
             verticalArrangement = Arrangement.spacedBy(PanelTokens.GapSm),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -103,7 +107,6 @@ fun DetailsPanel() {
                     fontSize = PanelTokens.Heading,
                     fontWeight = FontWeight.SemiBold,
                     color = PanelTokens.Text,
-                    style = TextStyle(shadow = Shadow(color = Color.Black, blurRadius = 10f)),
                     modifier = Modifier.weight(1f),
                 )
                 HomeButton()
@@ -247,7 +250,6 @@ private fun TextBlock(
                 fontFamily = FontFamily.Monospace,
                 fontSize = PanelTokens.Body,
                 lineHeight = PanelTokens.Body * 1.35f,
-                shadow = Shadow(color = Color.Black, offset = Offset(0f, 0f), blurRadius = 10f),
             )
         } else {
             TextStyle(fontFamily = FontFamily.Monospace, fontSize = PanelTokens.Meta)
@@ -257,7 +259,10 @@ private fun TextBlock(
         modifier =
             modifier.then(
                 if (expanded) {
-                    Modifier.fillMaxSize()
+                    Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(PanelTokens.Radius))
+                        .background(lerp(PanelTokens.SurfaceRaised, accent, 0.12f))
                 } else {
                     Modifier
                         .clip(RoundedCornerShape(PanelTokens.Radius))

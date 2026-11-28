@@ -355,6 +355,10 @@ class XrActivity : AppSystemActivity(), XrHost {
      * slipping through a panel that is nearly edge-on.
      */
     private fun publishOccluders() {
+        if (!XrStore.state.value.panelOcclusion) {
+            player.setOccluders(FloatArray(0))
+            return
+        }
         val boxes = occluderScratch
         var n = 0
         for (spec in PANELS) {
