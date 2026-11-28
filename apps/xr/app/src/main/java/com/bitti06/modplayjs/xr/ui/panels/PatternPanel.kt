@@ -128,8 +128,9 @@ fun PatternPanel() {
         }
     }
 
+    val ordPat = "${playhead.order.toString().padStart(2, '0')}:${pattern.pattern.toString().padStart(2, '0')}"
     PanelScaffold(
-        title = stringResource(R.string.xr_pattern, pattern.pattern.toString().padStart(2, '0')),
+        title = stringResource(R.string.xr_pattern, ordPat),
         subtitle =
             if (pattern.rows > 0) {
                 stringResource(R.string.xr_pattern_size, pattern.channels, pattern.rows)

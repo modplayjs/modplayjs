@@ -31,6 +31,7 @@ data class Overlays(
 data class Playhead(
     val row: Int = 0,
     val pattern: Int = 0,
+    val order: Int = 0,
 )
 
 /** The queue as the queue panel draws it. Owned by `Playlist`, copied here. */

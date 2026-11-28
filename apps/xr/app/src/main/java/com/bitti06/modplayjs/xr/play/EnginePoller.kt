@@ -223,7 +223,17 @@ class EnginePoller(private val scope: CoroutineScope) {
         while (patEnd < raw.length && (raw[patEnd].isDigit() || raw[patEnd] == '-')) patEnd++
         val pattern = raw.substring(patStart, patEnd).toIntOrNull() ?: 0
 
-        return Playhead(row = row, pattern = pattern)
+        var order = 0
+        val ordIdx = raw.indexOf("\"ord\":")
+        if (ordIdx >= 0) {
+            var ordStart = ordIdx + 6
+            while (ordStart < raw.length && raw[ordStart].isWhitespace()) ordStart++
+            var ordEnd = ordStart
+            while (ordEnd < raw.length && (raw[ordEnd].isDigit() || raw[ordEnd] == '-')) ordEnd++
+            order = raw.substring(ordStart, ordEnd).toIntOrNull() ?: 0
+        }
+
+        return Playhead(row = row, pattern = pattern, order = order)
     }
 
     /**
