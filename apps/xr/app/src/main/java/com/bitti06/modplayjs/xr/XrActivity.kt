@@ -215,7 +215,6 @@ class XrActivity : AppSystemActivity(), XrHost {
         )
 
         player.start()
-        checkPlatformEntitlement()
         requestScenePermission()
     }
 
@@ -223,7 +222,7 @@ class XrActivity : AppSystemActivity(), XrHost {
     private fun checkPlatformEntitlement() {
         val appId = BuildConfig.META_APP_ID
         if (appId.isBlank()) {
-            Log.i(TAG, "entitlement: META_APP_ID not configured (local/dev build)")
+            Log.i(TAG, "entitlement: META_APP_ID not configured")
             return
         }
         var resolved = false
@@ -238,13 +237,13 @@ class XrActivity : AppSystemActivity(), XrHost {
                         .onError { err ->
                             resolved = true
                             Log.e(TAG, "entitlement check failed: $err")
-                            runOnUiThread { finish() }
+                            if (!BuildConfig.DEBUG) runOnUiThread { finish() }
                         }
                 }
                 .onError { err ->
                     resolved = true
                     Log.e(TAG, "platform SDK init error: ${err.message}")
-                    runOnUiThread { finish() }
+                    if (!BuildConfig.DEBUG) runOnUiThread { finish() }
                 }
             activityScope.launch {
                 val deadline = System.nanoTime() + 10_000_000_000L
@@ -255,12 +254,13 @@ class XrActivity : AppSystemActivity(), XrHost {
             }
         }.onFailure { e ->
             Log.e(TAG, "platform SDK init failed", e)
-            finish()
+            if (!BuildConfig.DEBUG) finish()
         }
     }
 
     override fun onSceneReady() {
         super.onSceneReady()
+        checkPlatformEntitlement()
         player.attachScene(scene, spatialAudio)
         scene.setReferenceSpace(ReferenceSpace.LOCAL_FLOOR)
         // No setViewOrigin here. It positions the *viewer*, not the world: the
