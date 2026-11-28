@@ -258,7 +258,7 @@ configure<com.android.build.api.dsl.ApplicationExtension> {
         val metaAppId =
             (project.findProperty("metaAppId") as String?)
                 ?: System.getenv("META_APP_ID")
-                ?: ""
+                ?: "1324705044069969"
         buildConfigField("String", "META_APP_ID", "\"$metaAppId\"")
 
         ndk { abiFilters += listOf("arm64-v8a") }
