@@ -283,28 +283,35 @@ private fun Visualizer(
     active: Boolean,
 ) {
     if (mode == "off") return
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(PanelTokens.GapXs),
-        verticalAlignment = Alignment.Bottom,
-        modifier = Modifier.height(28.dp),
+    val bars = maxOf(channels, 1).coerceAtMost(16)
+    val barW = 5.dp
+    val gap = PanelTokens.GapXs
+    val totalW = barW * bars + gap * (bars - 1)
+    androidx.compose.foundation.Canvas(
+        modifier = Modifier
+            .width(totalW)
+            .height(28.dp),
     ) {
-        val bars = maxOf(channels, 1).coerceAtMost(16)
-        repeat(bars) { i ->
+        val barWPx = barW.toPx()
+        val gapPx = gap.toPx()
+        val radiusPx = 2.dp.toPx()
+        val corner = androidx.compose.ui.geometry.CornerRadius(radiusPx, radiusPx)
+        for (i in 0 until bars) {
             val level = levels.getOrElse(i) { 0f }.coerceIn(0f, 1f)
             val fallback = FALLBACK_BARS[i % 16]
-            val barHeight =
+            val barHeightDp =
                 when {
                     mode == "waveform" -> if (active) fallback else fallback / 3
                     levels.isEmpty() -> if (active) fallback / 2 else fallback / 4
                     else -> 2 + (level * 26f).toInt()
                 }
-            Column(
-                Modifier
-                    .width(5.dp)
-                    .height(barHeight.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(if (i % 3 == 0) PanelTokens.Accent else PanelTokens.AccentAlt),
-            ) {}
+            val hPx = barHeightDp.dp.toPx()
+            drawRoundRect(
+                color = if (i % 3 == 0) PanelTokens.Accent else PanelTokens.AccentAlt,
+                topLeft = androidx.compose.ui.geometry.Offset(i * (barWPx + gapPx), size.height - hPx),
+                size = androidx.compose.ui.geometry.Size(barWPx, hPx),
+                cornerRadius = corner,
+            )
         }
     }
 }

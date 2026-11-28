@@ -147,10 +147,16 @@ fun LibraryPanel() {
                         },
                     )
 
+                    val favCount = remember(result.tracks, favorites) {
+                        result.tracks.count { it.uri.toString() in favorites }
+                    }
+                    val folderCounts = remember(result.tracks) {
+                        result.tracks.groupingBy { it.folder }.eachCount()
+                    }
                     NavItem(
                         label = stringResource(R.string.xr_filter_favorites),
                         icon = "★",
-                        count = result.tracks.count { it.uri.toString() in favorites },
+                        count = favCount,
                         selected = filter == Filter.Favorites,
                         onClick = {
                             filter = Filter.Favorites
@@ -179,7 +185,7 @@ fun LibraryPanel() {
                         )
 
                         foldersList.forEach { folderName ->
-                            val trackCount = result.tracks.count { it.folder == folderName }
+                            val trackCount = folderCounts[folderName] ?: 0
                             NavItem(
                                 label = folderName,
                                 icon = "📂",

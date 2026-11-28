@@ -1209,7 +1209,11 @@ class XrPlayer(
      */
     private fun fitRadius(azimuth: Float, base: Float): Float {
         if (wallDistances.isEmpty() || ringFollow == RingFollow.WORLD) return base
-        val minWall = wallDistances.filter { it > 0f }.minOrNull() ?: return base
+        var minWall = Float.POSITIVE_INFINITY
+        for (d in wallDistances) {
+            if (d > 0f && d < minWall) minWall = d
+        }
+        if (!minWall.isFinite()) return base
         return minOf(base, minWall - WALL_MARGIN).coerceAtLeast(RING_MIN_RADIUS)
     }
 
@@ -2119,7 +2123,8 @@ class XrPlayer(
         if (now - lastSnapshotAt >= snapshotInterval) {
             lastSnapshotAt = now
             publish(playing)
-        } else if (playing && now - lastPlayheadAt >= PLAYHEAD_MS) {
+        }
+        if (playing && now - lastPlayheadAt >= PLAYHEAD_MS) {
             lastPlayheadAt = now
             publishPlayhead()
         }
@@ -2333,7 +2338,7 @@ class XrPlayer(
         poller.pollSnapshot(input) { output ->
             if (output != null) {
                 _state.value = output.state
-                _playhead.value = output.playhead
+                if (!isPlaying) _playhead.value = output.playhead
             }
             publishPending = false
         }
