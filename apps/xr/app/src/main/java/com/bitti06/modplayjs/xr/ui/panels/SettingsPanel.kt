@@ -253,6 +253,7 @@ fun SettingsPanel() {
                                         XrStore.setSpatialSpread(state.sourceSpread + if (step > 0) 2f else -2f)
                                     }
                                 }
+                                MetaText("0°: pinpoint · 30°: balanced music · 60°: wide stage")
                                 ToggleRow(stringResource(R.string.xr_free_layout), state.freeLayout) {
                                     XrStore.setFreeLayout(!state.freeLayout)
                                 }
