@@ -2022,6 +2022,7 @@ class XrPlayer(
         val grab = settings.view.grabSources
         val collision = if (grab) MeshCollision.LineTest else MeshCollision.NoCollision
         mainHandler.post {
+            destroyMarkersNow()
             if (!debugVisible || outputMode != 2) return@post
             // First aim: the user position at creation (the launch counts as
             // the last recenter until one happens).
