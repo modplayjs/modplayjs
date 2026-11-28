@@ -8434,6 +8434,7 @@ var SoftMixer = class {
   mode = "libxmp";
   layout = "panned";
   amigaFilter = "a500";
+  ramping = "normal";
   bidirAdjust = 0;
   /** ticksize >> ANTICLICK_SHIFT — do_anticlick's tail length (:150). */
   dischargeFrames = 0;
@@ -8456,6 +8457,7 @@ var SoftMixer = class {
     mode: "libxmp",
     layout: "panned",
     amigaFilter: "a500",
+    ramping: "normal",
     amplify: DEFAULT_AMPLIFY
   };
   constructor(options) {
@@ -8465,10 +8467,12 @@ var SoftMixer = class {
     if (options?.mode !== void 0) this.opts.mode = options.mode;
     if (options?.layout !== void 0) this.opts.layout = options.layout;
     if (options?.amigaFilter !== void 0) this.opts.amigaFilter = options.amigaFilter;
+    if (options?.ramping !== void 0) this.opts.ramping = options.ramping;
     if (options?.amplify !== void 0 && options.amplify > 0) this.opts.amplify = options.amplify;
     this.mode = this.opts.mode;
     this.layout = this.opts.layout;
     this.amigaFilter = this.opts.amigaFilter;
+    this.ramping = this.opts.ramping;
     this.amplify = this.opts.amplify;
   }
   /** Runtime re-configuration (safe while stopped; applies next frame). */
@@ -8579,7 +8583,7 @@ var SoftMixer = class {
       }
       const ld = newLoopData();
       initSampleWraparound(ld, xxs, vi, coreInterp);
-      let rampBudget = ticksize >> 3;
+      let rampBudget = this.ramping === "off" ? 0 : this.ramping === "sensitive" && vi.old_vl === 0 && vi.old_vr === 0 ? 0 : ticksize >> 3;
       const rampsize = rampBudget;
       const deltaL = rampsize > 0 ? Math.trunc((volL - vi.old_vl) / rampsize) : 0;
       const deltaR = rampsize > 0 ? Math.trunc((volR - vi.old_vr) / rampsize) : 0;

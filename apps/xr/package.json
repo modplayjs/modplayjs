@@ -10,7 +10,8 @@
     "assemble": "npm run build:engine && ./gradlew :app:assembleDebug",
     "lint": "./gradlew :app:lintDebug",
     "typecheck": "tsc -p ../../apps/android/engine/tsconfig.json --noEmit",
-    "install:xr": "adb install -r app/build/outputs/apk/debug/app-debug.apk"
+    "install:xr": "adb install -r app/build/outputs/apk/debug/app-debug.apk",
+    "capture": "node scripts/capture-screenshot.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

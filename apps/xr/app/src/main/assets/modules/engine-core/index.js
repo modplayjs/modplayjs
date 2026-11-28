@@ -129,8 +129,10 @@ function applySettings() {
     mode: settings.mixer.mode,
     layout: settings.mixer.layout,
     amigaFilter: settings.mixer.amigaFilter,
+    ramping: settings.mixer.ramping ?? "normal",
     amplify: settings.mixer.amplify
   });
+  core.setModMode?.(settings.mixer.modMode ?? "auto");
   mixer.spatial = spatialEnabled && !isSid();
   if (!isSid()) applyMutes();
 }
@@ -502,12 +504,11 @@ function cellText(event) {
   const fx = event && (event.fxt || event.fxp) ? fxText(event.fxt, event.fxp) : "...";
   return `${note} ${ins} ${vol} ${fx}`;
 }
-function patternObject(order) {
+function patternObject(patArg) {
   const mod = core.module;
-  const empty = { pattern: order, rows: 0, channels: 0, cells: [] };
+  const empty = { pattern: patArg, rows: 0, channels: 0, cells: [] };
   if (!mod) return empty;
-  const orderIndex = order >= 0 ? order : core.playState.ord;
-  const patIndex = mod.xxo[orderIndex] ?? orderIndex;
+  const patIndex = patArg >= 0 ? patArg : mod.xxo[core.playState.ord] ?? 0;
   const pat = mod.patterns[patIndex];
   if (!pat) return empty;
   const channels = mod.chn;
@@ -517,7 +518,7 @@ function patternObject(order) {
       cells[row * channels + ch] = cellText(pat.tracks[ch]?.event?.[row]);
     }
   }
-  return { pattern: orderIndex, rows: pat.rows, channels, cells };
+  return { pattern: patIndex, rows: pat.rows, channels, cells };
 }
 function playhead() {
   const mod = core.module;

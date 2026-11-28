@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-28T17:21:29.583Z",
+  "generated": "2026-11-28T19:15:11.226Z",
   "layout": "modules/<name>/index.js",
   "always": [
     "modplayjs-core",
@@ -11,16 +11,16 @@
     "modplayjs-core": {
       "specifier": "@modplayjs/core",
       "asset": "modplayjs-core/index.js",
-      "bytes": 250522,
-      "sha256": "ec248d0aaa23613e540ed2079c9d190802fcee66cdff3ad82696cb068e09cdcb",
+      "bytes": 252052,
+      "sha256": "124285f43b6f070f278ce01f7813148e338eaa36209c4bd828fdae74311ee4b2",
       "version": "0.2.3",
       "imports": []
     },
     "modplayjs-dsp-softmixer": {
       "specifier": "@modplayjs/dsp-softmixer",
       "asset": "modplayjs-dsp-softmixer/index.js",
-      "bytes": 97243,
-      "sha256": "abc9708e36f2ba5f1e05efd51a53bc631f70bbdeb1c2379de262aa8574f620ba",
+      "bytes": 97502,
+      "sha256": "af121d7920d445edab5ea650ea13efd0e0ae5cfe637f3ffc0b74e6a47b2a89b7",
       "version": "0.3.1",
       "imports": [
         "@modplayjs/core"
@@ -475,8 +475,8 @@
   },
   "engine": {
     "asset": "engine-core/index.js",
-    "bytes": 24387,
-    "sha256": "96f30a730e3b3ba4eaa70c6ba7a2aa8e313d6cc23500d74f195235503f09bfb2",
+    "bytes": 24451,
+    "sha256": "6a31ae52a3f4d26784af7c29fe5120b8f025cb2c52b89ed7280cefda9cc90fde",
     "version": "0.2.3",
     "imports": [
       "@modplayjs/core",

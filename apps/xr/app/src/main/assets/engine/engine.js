@@ -7039,6 +7039,50 @@
         }
       };
     }
+    _modMode = "auto";
+    _autoModFields = null;
+    setModMode(mode) {
+      this._modMode = mode;
+      this.applyModMode();
+    }
+    applyModMode() {
+      const mod = this._module;
+      if (!mod || mod.format !== "mod") return;
+      if (this._modMode === "auto") {
+        const a = this._autoModFields;
+        if (a) {
+          mod.c4rate = a.c4rate;
+          mod.quirks = a.quirks;
+          mod.flowMode = a.flowMode;
+          mod.readEventType = a.readEventType;
+          mod.periodType = a.periodType;
+        }
+        return;
+      }
+      switch (this._modMode) {
+        case "protracker":
+          mod.c4rate = 8287;
+          mod.quirks = Quirk.PROTRACK;
+          mod.flowMode = FLOW_MODE_GENERIC;
+          mod.readEventType = ReadEventType.MOD;
+          mod.periodType = PeriodType.MODRNG;
+          break;
+        case "noisetracker":
+          mod.c4rate = 8287;
+          mod.quirks = Quirk.NOBPM;
+          mod.flowMode = FLOW_MODE_GENERIC;
+          mod.readEventType = ReadEventType.MOD;
+          mod.periodType = PeriodType.MODRNG;
+          break;
+        case "ft2":
+          mod.c4rate = 8363;
+          mod.quirks = Quirk.FT2BUGS | Quirk.FINEFX | Quirk.ENVFADE;
+          mod.flowMode = FLOW_MODE_GENERIC;
+          mod.readEventType = ReadEventType.FT2;
+          mod.periodType = PeriodType.AMIGA;
+          break;
+      }
+    }
     // ------------------------------------------------------------------
     // loading
     // ------------------------------------------------------------------
@@ -7142,6 +7186,14 @@
             break;
         }
       }
+      this._autoModFields = {
+        c4rate: mod.c4rate,
+        quirks: mod.quirks,
+        flowMode: mod.flowMode,
+        readEventType: mod.readEventType,
+        periodType: mod.periodType
+      };
+      if (this._modMode !== "auto") this.applyModMode();
       this._p.flags = quirkFlags;
       void md5;
       {
@@ -67062,6 +67114,7 @@
     mode = "libxmp";
     layout = "panned";
     amigaFilter = "a500";
+    ramping = "normal";
     bidirAdjust = 0;
     /** ticksize >> ANTICLICK_SHIFT — do_anticlick's tail length (:150). */
     dischargeFrames = 0;
@@ -67084,6 +67137,7 @@
       mode: "libxmp",
       layout: "panned",
       amigaFilter: "a500",
+      ramping: "normal",
       amplify: DEFAULT_AMPLIFY
     };
     constructor(options) {
@@ -67093,10 +67147,12 @@
       if (options?.mode !== void 0) this.opts.mode = options.mode;
       if (options?.layout !== void 0) this.opts.layout = options.layout;
       if (options?.amigaFilter !== void 0) this.opts.amigaFilter = options.amigaFilter;
+      if (options?.ramping !== void 0) this.opts.ramping = options.ramping;
       if (options?.amplify !== void 0 && options.amplify > 0) this.opts.amplify = options.amplify;
       this.mode = this.opts.mode;
       this.layout = this.opts.layout;
       this.amigaFilter = this.opts.amigaFilter;
+      this.ramping = this.opts.ramping;
       this.amplify = this.opts.amplify;
     }
     /** Runtime re-configuration (safe while stopped; applies next frame). */
@@ -67207,7 +67263,7 @@
         }
         const ld = newLoopData();
         initSampleWraparound(ld, xxs, vi, coreInterp);
-        let rampBudget = ticksize >> 3;
+        let rampBudget = this.ramping === "off" ? 0 : this.ramping === "sensitive" && vi.old_vl === 0 && vi.old_vr === 0 ? 0 : ticksize >> 3;
         const rampsize = rampBudget;
         const deltaL = rampsize > 0 ? Math.trunc((volL - vi.old_vl) / rampsize) : 0;
         const deltaR = rampsize > 0 ? Math.trunc((volR - vi.old_vr) / rampsize) : 0;
@@ -69358,8 +69414,10 @@
       mode: settings.mixer.mode,
       layout: settings.mixer.layout,
       amigaFilter: settings.mixer.amigaFilter,
+      ramping: settings.mixer.ramping ?? "normal",
       amplify: settings.mixer.amplify
     });
+    core.setModMode?.(settings.mixer.modMode ?? "auto");
     mixer.spatial = spatialEnabled && !isSid();
     if (!isSid()) applyMutes();
   }
@@ -69731,12 +69789,11 @@
     const fx2 = event && (event.fxt || event.fxp) ? fxText(event.fxt, event.fxp) : "...";
     return `${note} ${ins} ${vol} ${fx2}`;
   }
-  function patternObject(order) {
+  function patternObject(patArg) {
     const mod = core.module;
-    const empty = { pattern: order, rows: 0, channels: 0, cells: [] };
+    const empty = { pattern: patArg, rows: 0, channels: 0, cells: [] };
     if (!mod) return empty;
-    const orderIndex = order >= 0 ? order : core.playState.ord;
-    const patIndex = mod.xxo[orderIndex] ?? orderIndex;
+    const patIndex = patArg >= 0 ? patArg : mod.xxo[core.playState.ord] ?? 0;
     const pat = mod.patterns[patIndex];
     if (!pat) return empty;
     const channels = mod.chn;
@@ -69746,7 +69803,7 @@
         cells[row * channels + ch] = cellText(pat.tracks[ch]?.event?.[row]);
       }
     }
-    return { pattern: orderIndex, rows: pat.rows, channels, cells };
+    return { pattern: patIndex, rows: pat.rows, channels, cells };
   }
   function playhead() {
     const mod = core.module;
