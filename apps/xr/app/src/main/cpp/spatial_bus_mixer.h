@@ -222,6 +222,6 @@ private:
     float busCos_[kMaxBuses] = {};
     bool dome_ = false;
     float wet_ = 0.25f;
-    float send_ = 0.35f;
+    float send_ = 1.0f;
     float roomWidth_ = 4.f, roomDepth_ = 5.f, roomHeight_ = 2.6f, absorption_ = 0.25f;
 };

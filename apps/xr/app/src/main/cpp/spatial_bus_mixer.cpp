@@ -169,7 +169,7 @@ void SpatialBusMixer::ReverbChannel::configure(int sampleRate, float rt60, int o
 float SpatialBusMixer::ReverbChannel::process(float x) {
     float sum = 0.f;
     for (auto& c : combs) sum += c.process(x + kDenormalGuard);
-    sum *= 0.25f;
+    sum *= 0.55f;
     for (auto& a : allpasses) sum = a.process(sum);
     return sum;
 }

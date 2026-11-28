@@ -1212,7 +1212,7 @@ class XrPlayer(
      * in Free/Follow mode, fits along MRUK room boundaries.
      */
     private fun fitRadius(azimuth: Float, base: Float): Float {
-        if (wallDistances.isEmpty() || ringFollow == RingFollow.WORLD) return base
+        if (radiusManual || wallDistances.isEmpty() || ringFollow == RingFollow.WORLD) return base
         var minWall = Float.POSITIVE_INFINITY
         for (d in wallDistances) {
             if (d > 0f && d < minWall) minWall = d
