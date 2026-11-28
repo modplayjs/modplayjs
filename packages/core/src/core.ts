@@ -246,6 +246,59 @@ export class Core implements CoreIface {
     });
   }
 
+  private _modMode: 'auto' | 'protracker' | 'noisetracker' | 'ft2' = 'auto';
+  private _autoModFields: {
+    c4rate: number;
+    quirks: Quirks;
+    flowMode: FlowMode;
+    readEventType: ReadEventTy;
+    periodType: PeriodTy;
+  } | null = null;
+
+  setModMode(mode: 'auto' | 'protracker' | 'noisetracker' | 'ft2'): void {
+    this._modMode = mode;
+    this.applyModMode();
+  }
+
+  private applyModMode(): void {
+    const mod = this._module;
+    if (!mod || mod.format !== 'mod') return;
+    if (this._modMode === 'auto') {
+      const a = this._autoModFields;
+      if (a) {
+        mod.c4rate = a.c4rate;
+        mod.quirks = a.quirks;
+        mod.flowMode = a.flowMode;
+        mod.readEventType = a.readEventType;
+        mod.periodType = a.periodType;
+      }
+      return;
+    }
+    switch (this._modMode) {
+      case 'protracker':
+        mod.c4rate = 8287;
+        mod.quirks = Quirk.PROTRACK;
+        mod.flowMode = FLOW_MODE_GENERIC;
+        mod.readEventType = ReadEventType.MOD;
+        mod.periodType = PeriodType.MODRNG;
+        break;
+      case 'noisetracker':
+        mod.c4rate = 8287;
+        mod.quirks = Quirk.NOBPM;
+        mod.flowMode = FLOW_MODE_GENERIC;
+        mod.readEventType = ReadEventType.MOD;
+        mod.periodType = PeriodType.MODRNG;
+        break;
+      case 'ft2':
+        mod.c4rate = 8363;
+        mod.quirks = Quirk.FT2BUGS | Quirk.FINEFX | Quirk.ENVFADE;
+        mod.flowMode = FLOW_MODE_GENERIC;
+        mod.readEventType = ReadEventType.FT2;
+        mod.periodType = PeriodType.AMIGA;
+        break;
+    }
+  }
+
   // ------------------------------------------------------------------
   // loading
   // ------------------------------------------------------------------
@@ -386,6 +439,14 @@ export class Core implements CoreIface {
           break;
       }
     }
+    this._autoModFields = {
+      c4rate: mod.c4rate,
+      quirks: mod.quirks,
+      flowMode: mod.flowMode,
+      readEventType: mod.readEventType,
+      periodType: mod.periodType,
+    };
+    if (this._modMode !== 'auto') this.applyModMode();
     // p->flags = p->player_flags (channel control flags) — VBLANK/FIXLOOP
     // bits ride on the player state for FX_SPEED/scan consumption.
     this._p.flags = quirkFlags;

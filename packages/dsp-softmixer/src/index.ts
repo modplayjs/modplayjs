@@ -127,6 +127,8 @@ export interface SoftMixerOptions {
    * mode = 'paula'.
    */
   amigaFilter?: 'a500' | 'a500led';
+  /** Volume ramping mode: 'off' (raw retro), 'normal' (libxmp default), 'sensitive' (no fade-in on fresh attacks). */
+  ramping?: 'off' | 'normal' | 'sensitive';
   /**
    * libxmp XMP_PLAYER_AMPLIFY (s.amplify, DEFAULT_AMPLIFY = 1). Scales
    * the integer downmix. 0 = default.
@@ -322,6 +324,7 @@ export class SoftMixer implements DspPlugin {
   mode: 'libxmp' | 'paula' = 'libxmp';
   layout: 'panned' | 'lrlr' | 'lrrl' | 'front180' | 'full360' | 'spatial3d' = 'panned';
   amigaFilter: 'a500' | 'a500led' = 'a500';
+  ramping: 'off' | 'normal' | 'sensitive' = 'normal';
 
   private bidirAdjust = 0;
 
@@ -348,6 +351,7 @@ export class SoftMixer implements DspPlugin {
     mode: 'libxmp',
     layout: 'panned',
     amigaFilter: 'a500',
+    ramping: 'normal',
     amplify: DEFAULT_AMPLIFY,
   };
 
@@ -359,10 +363,12 @@ export class SoftMixer implements DspPlugin {
     if (options?.mode !== undefined) this.opts.mode = options.mode;
     if (options?.layout !== undefined) this.opts.layout = options.layout;
     if (options?.amigaFilter !== undefined) this.opts.amigaFilter = options.amigaFilter;
+    if (options?.ramping !== undefined) this.opts.ramping = options.ramping;
     if (options?.amplify !== undefined && options.amplify > 0) this.opts.amplify = options.amplify;
     this.mode = this.opts.mode;
     this.layout = this.opts.layout;
     this.amigaFilter = this.opts.amigaFilter;
+    this.ramping = this.opts.ramping;
     this.amplify = this.opts.amplify;
   }
 
@@ -550,7 +556,12 @@ export class SoftMixer implements DspPlugin {
 
       // Ramp size + deltas (mixer.c:595-597). C: int division. The
       // ramp budget carries across chunks (mixer.c:672-680).
-      let rampBudget = ticksize >> 3 /* ANTICLICK_SHIFT */;
+      let rampBudget =
+        this.ramping === 'off'
+          ? 0
+          : this.ramping === 'sensitive' && vi.old_vl === 0 && vi.old_vr === 0
+            ? 0
+            : ticksize >> 3 /* ANTICLICK_SHIFT */;
       const rampsize = rampBudget;
       const deltaL = rampsize > 0 ? Math.trunc((volL - vi.old_vl) / rampsize) : 0;
       const deltaR = rampsize > 0 ? Math.trunc((volR - vi.old_vr) / rampsize) : 0;

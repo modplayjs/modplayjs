@@ -368,6 +368,25 @@ fun SettingsPanel() {
                                     ),
                                     settings.mixer.amigaFilter,
                                 ) { set { s -> s.copy(mixer = s.mixer.copy(amigaFilter = it)) } }
+                                OptionRow(
+                                    "Ramping",
+                                    listOf(
+                                        Option("Off", "off"),
+                                        Option("Normal", "normal"),
+                                        Option("Sensitive", "sensitive"),
+                                    ),
+                                    settings.mixer.ramping,
+                                ) { set { s -> s.copy(mixer = s.mixer.copy(ramping = it)) } }
+                                OptionRow(
+                                    "MOD Mode",
+                                    listOf(
+                                        Option("Auto", "auto"),
+                                        Option("PT1", "protracker"),
+                                        Option("NT", "noisetracker"),
+                                        Option("FT2", "ft2"),
+                                    ),
+                                    settings.mixer.modMode,
+                                ) { set { s -> s.copy(mixer = s.mixer.copy(modMode = it)) } }
                             }
                         }
                         item {

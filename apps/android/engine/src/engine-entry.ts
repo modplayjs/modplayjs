@@ -194,8 +194,10 @@ function applySettings(): void {
     mode: settings.mixer.mode,
     layout: settings.mixer.layout,
     amigaFilter: settings.mixer.amigaFilter,
+    ramping: settings.mixer.ramping ?? 'normal',
     amplify: settings.mixer.amplify,
   });
+  core.setModMode?.(settings.mixer.modMode ?? 'auto');
   mixer.spatial = spatialEnabled && !isSid();
   if (!isSid()) applyMutes();
 }

@@ -25,6 +25,10 @@ data class MixerSettings(
     val mode: String = "libxmp",
     val layout: String = "panned",
     val amigaFilter: String = "a500",
+    /** Volume ramping: "off", "normal", "sensitive". */
+    val ramping: String = "normal",
+    /** MOD playback mode override: "auto", "protracker", "noisetracker", "ft2". */
+    val modMode: String = "auto",
     /** Early reflections off panel boxes (XR): walls and room volumes always reflect. */
     val reflectPanels: Boolean = false,
 )
