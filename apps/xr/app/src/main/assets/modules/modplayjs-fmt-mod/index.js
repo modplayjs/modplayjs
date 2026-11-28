@@ -2185,10 +2185,6 @@ var writeEvent = (w, e) => {
     fxt = 0;
     fxp = 0;
   }
-  if (fxt === 14) {
-    fxt = 0;
-    fxp = 0;
-  }
   w.u8(insHi << 4 | period >> 8 & 15);
   w.u8(period & 255);
   w.u8(insLo << 4 | fxt & 15);
@@ -2197,8 +2193,8 @@ var writeEvent = (w, e) => {
 var writeMod = (mod) => {
   const w = new ByteWriter();
   const smpCount = Math.min(31, mod.samples.length);
-  void mod.chn;
-  const patCount = Math.min(mod.pat, 64);
+  const chnCount = Math.max(1, Math.min(32, mod.chn || 4));
+  const patCount = Math.min(mod.pat, 128);
   w.ascii(mod.title || "", 20);
   for (let i = 0; i < 31; i++) {
     const s = i < mod.samples.length ? mod.samples[i] : void 0;
@@ -2208,26 +2204,34 @@ var writeMod = (mod) => {
       w.u8(0);
       w.u8(0);
       w.u16be(0);
-      w.u16be(0);
+      w.u16be(1);
     } else {
       const looped = s.loopEnd > s.loopStart;
       w.u16be(Math.ceil(s.length / 2));
-      w.u8(s.finetune & 15);
+      w.u8(Math.round(s.finetune / 16) & 15);
       w.u8(Math.min(64, s.volume));
-      w.u16be(looped ? s.loopStart : 0);
-      w.u16be(looped ? s.loopEnd - s.loopStart : 0);
+      w.u16be(looped ? Math.floor(s.loopStart / 2) : 0);
+      w.u16be(looped ? Math.max(1, Math.floor((s.loopEnd - s.loopStart) / 2)) : 1);
     }
   }
   w.u8(Math.min(128, mod.len));
-  w.u8(127);
+  w.u8(mod.restart >= 0 && mod.restart < 128 ? mod.restart : 127);
   for (let i = 0; i < 128; i++) {
-    w.u8(i < mod.len && (mod.xxo[i] ?? 255) < patCount ? mod.xxo[i] ?? 0 : 255);
+    w.u8(i < mod.len && (mod.xxo[i] ?? 255) < patCount ? mod.xxo[i] ?? 0 : 0);
   }
-  w.ascii("M.K.", 4);
+  let magic = "M.K.";
+  if (chnCount === 4) {
+    magic = patCount > 64 ? "M!K!" : "M.K.";
+  } else if (chnCount < 10) {
+    magic = `${chnCount}CHN`;
+  } else {
+    magic = `${String(chnCount).padStart(2, "0")}CH`;
+  }
+  w.ascii(magic, 4);
   for (let p = 0; p < patCount; p++) {
-    const pat = mod.patterns[mod.xxo[p] ?? p];
+    const pat = mod.patterns[p];
     for (let r = 0; r < 64; r++) {
-      for (let c = 0; c < 4; c++) {
+      for (let c = 0; c < chnCount; c++) {
         const e = pat?.tracks[c]?.event[r];
         if (e) writeEvent(w, e);
         else writeEvent(w, { note: 0, ins: 0, vol: 0, fxt: 0, fxp: 0, f2t: 0, f2p: 0 });
@@ -2237,7 +2241,8 @@ var writeMod = (mod) => {
   for (let i = 0; i < smpCount; i++) {
     const s = mod.samples[i];
     if (!s || s.length === 0) continue;
-    const signed = new Uint8Array(s.length);
+    const paddedLen = Math.ceil(s.length / 2) * 2;
+    const signed = new Uint8Array(paddedLen);
     for (let j = 0; j < s.length; j++) {
       signed[j] = s.data[j] - 128 & 255;
     }

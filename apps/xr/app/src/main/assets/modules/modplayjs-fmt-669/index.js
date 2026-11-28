@@ -46,7 +46,7 @@ function copyAdjust(r, n) {
   return s.replace(/ +$/, "");
 }
 function c669Test(bytes) {
-  if (bytes.length < 241) return false;
+  if (bytes.length < 497) return false;
   const id = bytes[0] << 8 | bytes[1];
   if (id !== 26982 && id !== 19022) return false;
   if (bytes[110] > 64) return false;
@@ -81,7 +81,6 @@ function c669Load(bytes, ctx) {
   const nop = u8();
   if (nos > 64 || nop > 128) throw new ParseError("669: bad sample/pattern count");
   const loop = u8();
-  void loop;
   const order = raw(128);
   const speed = raw(128);
   const pbrkTable = raw(128);
@@ -90,7 +89,7 @@ function c669Load(bytes, ctx) {
   const pat = nop;
   let len = 0;
   for (let i = 0; i < 128; i++) {
-    if (order[i] > nop) break;
+    if (order[i] >= nop) break;
     len = i + 1;
   }
   const xxo = [];
@@ -220,7 +219,7 @@ function c669Load(bytes, ctx) {
     pat,
     ins,
     len,
-    restart: 0,
+    restart: loop < len ? loop : 0,
     xxo,
     channels: chan,
     patterns,

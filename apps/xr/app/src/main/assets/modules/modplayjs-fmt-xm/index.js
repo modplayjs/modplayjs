@@ -1037,12 +1037,17 @@ function packPattern(pat, chn) {
       }
       if (e.vol > 0) {
         type |= 4;
-        fields.push(16 + Math.min(64, e.vol) - 1);
+        fields.push(16 + Math.min(64, e.vol - 1));
       }
       if (e.fxt || e.fxp) {
-        type |= 8;
-        fields.push(e.fxt & 15);
-        fields.push(e.fxp & 255);
+        if (e.fxt) {
+          type |= 8;
+          fields.push(e.fxt & 255);
+        }
+        if (e.fxp) {
+          type |= 16;
+          fields.push(e.fxp & 255);
+        }
       }
       if (type === 0) {
         w.u8(128);
@@ -1070,14 +1075,11 @@ var writeXm = (mod) => {
   w.u16le(chnCount);
   w.u16le(patCount);
   w.u16le(insCount);
-  w.u16le(1);
+  w.u16le(mod.periodType === 1 ? 1 : 0);
   w.u16le(mod.speed);
   w.u16le(mod.bpm);
   for (let i = 0; i < 256; i++) w.u8(mod.xxo[i] ?? 0);
-  const patOffsets = [];
   for (let p = 0; p < patCount; p++) {
-    while (w.bytes_.length % 4 !== 0) w.zeros(1);
-    patOffsets.push(w.bytes_.length);
     const pat = mod.patterns[p];
     const packed = packPattern(pat, chnCount);
     w.u32le(9);
@@ -1086,43 +1088,45 @@ var writeXm = (mod) => {
     w.u16le(packed.length);
     w.bytes(packed);
   }
-  const insOffsets = [];
   for (let i = 0; i < insCount; i++) {
-    while (w.bytes_.length % 4 !== 0) w.zeros(1);
-    insOffsets.push(w.bytes_.length);
     const ins = mod.instruments[i];
-    w.u32le(4 + 22 + 1 + 2);
+    const nsm = ins.nsm > 0 && ins.sub.length > 0 ? 1 : 0;
+    w.u32le(nsm > 0 ? 263 : 29);
     w.ascii(ins.name || "", 22);
     w.u8(0);
-    w.u16le(ins.nsm > 0 ? 1 : 0);
-    w.u32le(40);
-    const smpHdrOffPos = w.bytes_.length;
-    w.u32le(0);
-    if (ins.nsm > 0) {
+    w.u16le(nsm);
+    if (nsm > 0) {
       const sub = ins.sub[0];
       const smp = mod.samples[sub.sid];
-      const smpHdrStart = w.bytes_.length;
-      w.patchU32le(smpHdrOffPos, smpHdrStart);
+      w.u32le(40);
+      w.zeros(96);
+      w.zeros(48);
+      w.zeros(48);
+      w.zeros(10);
+      w.u8(sub.vwf & 255);
+      w.u8(sub.vsw & 255);
+      w.u8(sub.vde & 255);
+      w.u8(sub.vra & 255);
+      w.u16le(Math.min(65535, Math.max(0, ins.rls ?? 0)));
+      w.zeros(22);
+      const looped = !!(smp && smp.loopEnd > smp.loopStart);
       w.u32le(smp?.length ?? 0);
-      w.u32le(smp?.loopStart ?? 0);
-      w.u32le(smp && smp.loopEnd > smp.loopStart ? smp.loopEnd - smp.loopStart : 0);
-      w.u8(smp && smp.loopEnd > smp.loopStart ? smp.loopEnd - smp.loopStart > 16 ? 1 : 2 : 0);
-      w.u8(smp?.volume ?? 64);
-      w.u8(smp?.finetune ?? 0);
+      w.u32le(looped ? smp.loopStart : 0);
+      w.u32le(looped ? smp.loopEnd - smp.loopStart : 0);
+      w.u8(Math.min(64, smp?.volume ?? 64));
+      w.u8((smp?.finetune ?? 0) & 255);
+      w.u8(looped ? 1 : 0);
+      w.u8(sub.pan >= 0 && sub.pan <= 255 ? sub.pan : 128);
+      w.u8(sub.xpo & 255);
       w.u8(0);
-      w.u8(0);
-      w.u8(sub.xpo >= 0 ? Math.min(127, sub.xpo) : Math.max(0, 128 + sub.xpo));
-      w.u8(0);
-      w.u16le(smp?.c5spd ?? 8363);
-      w.zeros(2);
       w.ascii((smp?.name ?? "").slice(0, 22), 22);
-      w.ascii("modplayjs", 8);
-      if (smp && smp.length) {
-        let acc = 0;
+      if (smp && smp.length > 0) {
+        let prev = 0;
         const delta = new Uint8Array(smp.length);
         for (let j = 0; j < smp.length; j++) {
-          acc = acc + (smp.data[j] - 128) & 255;
-          delta[j] = acc;
+          const s8 = smp.data[j] - 128 & 255;
+          delta[j] = s8 - prev & 255;
+          prev = s8;
         }
         w.bytes(delta);
       }

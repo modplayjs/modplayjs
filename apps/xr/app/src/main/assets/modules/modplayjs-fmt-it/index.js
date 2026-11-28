@@ -1610,14 +1610,13 @@ function packPattern(pat, chn) {
       const e = pat.tracks[c]?.event[r] ?? { note: 0, ins: 0, vol: 0, fxt: 0, fxp: 0, f2t: 0, f2p: 0 };
       let mask = 0;
       const fields = [];
-      const noteChanged = e.note !== last[c].note;
-      const insChanged = e.ins !== last[c].ins;
-      if (noteChanged || insChanged) mask |= 1 | 2;
+      if (e.note > 0 && e.note <= 120) mask |= 1;
+      if (e.ins > 0) mask |= 2;
       if (e.vol > 0) mask |= 4;
       if (e.fxt || e.fxp) mask |= 8;
       if (mask & 1) fields.push(e.note - 1 & 127);
       if (mask & 2) fields.push(e.ins & 255);
-      if (mask & 4) fields.push(Math.min(64, e.vol));
+      if (mask & 4) fields.push(Math.min(64, e.vol - 1));
       if (mask & 8) {
         fields.push(e.fxt & 255);
         fields.push(e.fxp & 255);
@@ -1653,11 +1652,11 @@ var writeIt = (mod) => {
   w.u16le(patnum);
   w.u16le(532);
   w.u16le(532);
-  w.u16le(1);
+  w.u16le(1 | (insnum > 0 ? 4 : 0) | (mod.periodType === 1 ? 8 : 0));
   w.u16le(0);
   w.u8(mod.gvol & 127);
   w.u8(128);
-  w.u8(0);
+  w.u8(mod.speed & 255);
   w.u8(mod.bpm & 255);
   w.u8(128);
   w.u8(0);
@@ -1665,10 +1664,10 @@ var writeIt = (mod) => {
   w.u32le(0);
   w.u32le(0);
   for (let i = 0; i < 64; i++) {
-    w.u8(i < mod.chn ? (mod.channels[i]?.pan ?? 128) & 127 | 128 : 128);
+    w.u8(i < mod.chn ? Math.min(64, (mod.channels[i]?.pan ?? 128) >> 2) : 128 | 32);
   }
   for (let i = 0; i < 64; i++) {
-    w.u8(i < mod.chn ? Math.min(64, (mod.channels[i]?.vol ?? 64) * 2) : 0);
+    w.u8(i < mod.chn ? Math.min(64, mod.channels[i]?.vol ?? 64) : 0);
   }
   for (let i = 0; i < ordnum; i++) {
     w.u8(mod.xxo[i] ?? 0);
@@ -1684,7 +1683,7 @@ var writeIt = (mod) => {
     while (w.bytes_.length % 4 !== 0) w.zeros(1);
     patOffsets.push(w.bytes_.length);
     const packed = packPattern(mod.patterns[p], mod.chn);
-    w.u16le(packed.length + 8);
+    w.u16le(packed.length);
     w.u16le(mod.patterns[p].rows);
     w.u16le(0);
     w.u16le(0);
@@ -1695,38 +1694,35 @@ var writeIt = (mod) => {
     while (w.bytes_.length % 4 !== 0) w.zeros(1);
     insOffsets.push(w.bytes_.length);
     const ins = mod.instruments[i];
-    w.ascii(ASCII(ins.name), 26);
-    w.zeros(1);
-    w.u8(0);
     const sub0 = ins.sub[0];
+    w.ascii("IMPI", 4);
+    w.ascii(ASCII(ins.name).slice(0, 12), 12);
+    w.u8(0);
     w.u8(sub0?.nna ?? 0);
     w.u8(sub0?.dct ?? 0);
     w.u8(sub0?.dca ?? 0);
     w.u16le(Math.min(32767, Math.max(0, Math.round((ins.rls ?? 0) * 0.666))));
-    w.u8(64);
+    w.u8(0);
+    w.u8(60);
+    w.u8(128);
+    w.u8(128);
     w.u8(0);
     w.u8(0);
+    w.u16le(532);
+    w.u8(ins.nsm & 255);
     w.u8(0);
-    w.u32le(0);
-    w.zeros(2);
+    w.ascii(ASCII(ins.name), 26);
+    w.u8(sub0?.ifc ?? 0);
+    w.u8(sub0?.ifr ?? 0);
+    w.u8(0);
+    w.u8(0);
+    w.u16le(0);
     for (let k = 0; k < 120; k++) {
       const sub = ins.sub[ins.map[k] ?? 0];
+      w.u8(k);
       w.u8(sub ? sub.sid + 1 & 255 : 0);
     }
-    w.zeros(1);
-    w.zeros(1);
-    w.zeros(2 + 2);
-    w.zeros(4);
-    w.zeros(1);
-    w.zeros(1);
-    w.zeros(2 + 2);
-    w.zeros(4);
-    w.zeros(1);
-    w.zeros(1);
-    w.zeros(2 + 2);
-    w.zeros(4);
-    w.zeros(4);
-    w.zeros(2);
+    w.zeros(82 * 3 + 4);
   }
   const smpOffsets = [];
   for (let i = 0; i < smpnum; i++) {

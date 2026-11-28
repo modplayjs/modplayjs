@@ -15877,7 +15877,7 @@
     return s.replace(/ +$/, "");
   }
   function c669Test(bytes) {
-    if (bytes.length < 241) return false;
+    if (bytes.length < 497) return false;
     const id = bytes[0] << 8 | bytes[1];
     if (id !== 26982 && id !== 19022) return false;
     if (bytes[110] > 64) return false;
@@ -15912,7 +15912,6 @@
     const nop = u8();
     if (nos > 64 || nop > 128) throw new ParseError("669: bad sample/pattern count");
     const loop = u8();
-    void loop;
     const order = raw(128);
     const speed = raw(128);
     const pbrkTable = raw(128);
@@ -15921,7 +15920,7 @@
     const pat = nop;
     let len = 0;
     for (let i = 0; i < 128; i++) {
-      if (order[i] > nop) break;
+      if (order[i] >= nop) break;
       len = i + 1;
     }
     const xxo = [];
@@ -16051,7 +16050,7 @@
       pat,
       ins,
       len,
-      restart: 0,
+      restart: loop < len ? loop : 0,
       xxo,
       channels: chan,
       patterns,
@@ -47425,7 +47424,7 @@
   function cRSID_createSIDchip(C64, SID, model, channel, baseaddress) {
     SID.ChipModel = model;
     SID.Channel = channel;
-    if (baseaddress >= 54272 && (baseaddress < 55296 || 56832 <= baseaddress && baseaddress <= 57312)) {
+    if ((baseaddress & 31) === 0 && baseaddress >= 54272 && (baseaddress < 55296 || 56832 <= baseaddress && baseaddress <= 57312)) {
       SID.BaseAddress = baseaddress;
       SID.BasePtr = baseaddress;
       SID.BasePtrRD = baseaddress;
@@ -49596,8 +49595,20 @@
     cRSID_setSIDmodels();
     if (h.Version !== CRSID_FILEVERSION_WEBSID) {
       cRSID_C64.SID[1].Channel = 1 /* CRSID_CHANNEL_LEFT */;
-      cRSID_createSIDchip(cRSID_C64, cRSID_C64.SID[2], cRSID_C64.SID[2].ChipModel, 2 /* CRSID_CHANNEL_RIGHT */, 53248 + h.SID2baseAddress * 16);
-      cRSID_createSIDchip(cRSID_C64, cRSID_C64.SID[3], cRSID_C64.SID[3].ChipModel, 3 /* CRSID_CHANNEL_BOTH */, 53248 + h.SID3baseAddress * 16);
+      cRSID_createSIDchip(
+        cRSID_C64,
+        cRSID_C64.SID[2],
+        cRSID_C64.SID[2].ChipModel,
+        2 /* CRSID_CHANNEL_RIGHT */,
+        h.Version >= 3 && h.SID2baseAddress >= 66 ? 53248 + h.SID2baseAddress * 16 : 0
+      );
+      cRSID_createSIDchip(
+        cRSID_C64,
+        cRSID_C64.SID[3],
+        cRSID_C64.SID[3].ChipModel,
+        3 /* CRSID_CHANNEL_BOTH */,
+        h.Version >= 4 && h.SID3baseAddress >= 66 ? 53248 + h.SID3baseAddress * 16 : 0
+      );
       cRSID_C64.SID[4].BaseAddress = 0;
       cRSID_C64.SID[4].BasePtr = cRSID_C64.SID[4].BasePtrRD = 65792 /* CRSID_SID_SAFE_ADDRESS */;
     } else {
@@ -49728,8 +49739,10 @@
   function cRSID_decodeSIDheader(filedata) {
     const be16 = (o) => filedata[o] << 8 | filedata[o + 1];
     const magic = String.fromCharCode(filedata[0], filedata[1], filedata[2], filedata[3]);
-    const version = filedata[5];
-    const headerSize = filedata[7];
+    const version = be16(4);
+    const headerSize = be16(6);
+    const hasV2 = version >= 2 && filedata.length >= 124;
+    const hasV4Ext = version >= 4 && filedata.length >= 128;
     return {
       MagicString: magic,
       Version: version,
@@ -49742,24 +49755,24 @@
       // if 0 play-routine-call is set by the initializer
       SubtuneAmount: be16(14),
       // 1..256
-      DefaultSubtune: filedata[17],
+      DefaultSubtune: be16(16),
       // 1..256 (optional, defaults to 1)
       SubtuneTimeSources: (filedata[18] << 24 | filedata[19] << 16 | filedata[20] << 8 | filedata[21]) >>> 0,
       Title: latin1(filedata, 22, 32),
       Author: latin1(filedata, 54, 32),
       ReleaseInfo: latin1(filedata, 86, 32),
-      ModelFormatStandardH: filedata[118],
-      ModelFormatStandard: filedata[119],
-      RelocStartPage: filedata[120],
-      RelocFreePages: filedata[121],
-      SID2baseAddress: filedata[122],
-      SID3baseAddress: filedata[123],
-      SID2flagsH: filedata[122],
-      SID2flagsL: filedata[123],
-      SID3flagsH: filedata[124],
-      SID3flagsL: filedata[125],
-      SID4baseAddress: filedata[126],
-      SID4flagsL: filedata[127]
+      ModelFormatStandardH: hasV2 ? filedata[118] : 0,
+      ModelFormatStandard: hasV2 ? filedata[119] : 0,
+      RelocStartPage: hasV2 ? filedata[120] : 0,
+      RelocFreePages: hasV2 ? filedata[121] : 0,
+      SID2baseAddress: hasV2 ? filedata[122] : 0,
+      SID3baseAddress: hasV2 ? filedata[123] : 0,
+      SID2flagsH: hasV2 ? filedata[122] : 0,
+      SID2flagsL: hasV2 ? filedata[123] : 0,
+      SID3flagsH: hasV4Ext ? filedata[124] : 0,
+      SID3flagsL: hasV4Ext ? filedata[125] : 0,
+      SID4baseAddress: hasV4Ext ? filedata[126] : 0,
+      SID4flagsL: hasV4Ext ? filedata[127] : 0
     };
   }
   function latin1(b, o, n) {
@@ -49788,6 +49801,7 @@
     cRSID.RealSIDmode = m[0] === "R" ? 1 : 0;
     cRSID_C64.RealSIDmode = cRSID.RealSIDmode;
     if (header.LoadAddress === 0) {
+      if (header.HeaderSize + 2 > filesize) return null;
       cRSID.LoadAddress = (filedata[header.HeaderSize + 1] << 8) + filedata[header.HeaderSize + 0] >>> 0;
       SIDdataOffset = header.HeaderSize + 2;
     } else {
@@ -49857,7 +49871,7 @@
     cRSID.PlaybackSpeed = 1;
     cRSID_setC64();
     cRSID_initC64(C64);
-    cRSID.InitAddress = SIDheader.InitAddress;
+    cRSID.InitAddress = SIDheader.InitAddress || (!cRSID.RealSIDmode ? cRSID.LoadAddress : 0);
     if (C64.RAMbank[1] === 55) {
       if (40960 <= cRSID.InitAddress && cRSID.InitAddress < 49152 || cRSID.LoadAddress < 49152 && cRSID.EndAddress >= 40960)
         C64.RAMbank[1] = 54;
@@ -50066,9 +50080,12 @@
   var SID_STUB_CHANNELS = 1;
   var SID_STUB_ROWS = 64;
   function cRSID_sidTest(bytes) {
-    if (bytes.length < 124) return false;
+    if (bytes.length < 118) return false;
     if (bytes[0] !== 80 && bytes[0] !== 82) return false;
-    return bytes[1] === 83 && bytes[2] === 73 && bytes[3] === 68;
+    if (bytes[1] !== 83 || bytes[2] !== 73 || bytes[3] !== 68) return false;
+    const version = bytes[4] << 8 | bytes[5];
+    if (version >= 2 && bytes.length < 124) return false;
+    return true;
   }
   function headerString(b, off) {
     let s = "";
@@ -50138,7 +50155,7 @@
       rrate: 250,
       c4rate: 8363,
       compare_vblank: false,
-      tracker: `cRSID (PSID v${header.Version})`,
+      tracker: `cRSID (${header.MagicString} v${header.Version})`,
       endless: true
       // SID tunes never end — playBuffer treats loop as infinite
     };
@@ -52487,7 +52504,9 @@
       if ((p.last_status & 128) === 0) return -1;
       p.buf--;
       status = p.last_status;
-    } else p.last_status = status;
+    } else {
+      p.last_status = status < 240 ? status : 0;
+    }
     if (p.message_array_size === p.message_count) {
       p.message_array_size += p.message_array_size === 0 ? 64 : p.message_array_size > 4096 ? 1024 : p.message_array_size;
       if (p.message_array_size < p.message_count + 1) return -1;
@@ -52495,6 +52514,7 @@
     evt = new TmlMessage();
     if (status === TML_SYSEX || status === TML_EOX) {
       const sysexlen = tml_readvariablelength(p, mem);
+      if (sysexlen < 0) return -1;
       p.buf += sysexlen;
       if (p.buf > p.buf_end) {
         p.buf = p.buf_end;
@@ -52505,7 +52525,7 @@
       const meta_type = tml_readbyte(p, mem);
       const buflen = tml_readvariablelength(p, mem);
       const metadata = p.buf;
-      if (meta_type < 0) return -1;
+      if (meta_type < 0 || buflen < 0) return -1;
       if (buflen > 0 && (p.buf += buflen) > p.buf_end) {
         p.buf = p.buf_end;
         return -1;
@@ -52576,7 +52596,7 @@
     if (midi_header[12] & 128) return messages.length ? messages[0] : null;
     num_tracks = midi_header[10] << 8 | midi_header[11];
     division = midi_header[12] << 8 | midi_header[13];
-    if (num_tracks <= 0 && division <= 0) return messages.length ? messages[0] : null;
+    if (num_tracks <= 0 || division <= 0) return messages.length ? messages[0] : null;
     const tracks = [];
     for (let i = 0; i !== num_tracks; i++) tracks.push({ Idx: 0, End: 0, Ticks: 0 });
     const tracksEnd = num_tracks;
@@ -52584,10 +52604,16 @@
       const t = tracks[ti];
       const track_header = new Uint8Array(8);
       if (read(track_header, 8) !== 8) break;
-      if (track_header[0] !== 77 || track_header[1] !== 84 || track_header[2] !== 114 || track_header[3] !== 107)
-        break;
-      const track_length = track_header[7] | track_header[6] << 8 | track_header[5] << 16 | track_header[4] << 24;
-      if (track_length < 0) break;
+      const track_length = (track_header[7] | track_header[6] << 8 | track_header[5] << 16 | track_header[4] << 24) >>> 0;
+      if (track_length > 2147483647) break;
+      if (track_header[0] !== 77 || track_header[1] !== 84 || track_header[2] !== 114 || track_header[3] !== 107) {
+        if (trackbufsize < track_length) {
+          trackbuf = new Uint8Array(trackbufsize = track_length);
+        }
+        if (read(trackbuf, track_length) !== track_length) break;
+        ti--;
+        continue;
+      }
       if (trackbufsize < track_length) {
         trackbuf = new Uint8Array(trackbufsize = track_length);
       }
@@ -52595,6 +52621,7 @@
       t.Idx = p.message_count;
       p.buf = 0;
       p.buf_end = track_length;
+      p.last_status = 0;
       for (; p.buf !== p.buf_end; ) {
         const type = tml_parsemessage(messages, p, trackbuf);
         if (type === TML_EOT || type < 0) break;

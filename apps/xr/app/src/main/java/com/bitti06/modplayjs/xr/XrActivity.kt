@@ -206,7 +206,48 @@ class XrActivity : AppSystemActivity(), XrHost {
         )
 
         player.start()
+        checkPlatformEntitlement()
         requestScenePermission()
+    }
+
+    /** VRC.Quest.Security.1: verify Meta Horizon Store entitlement within 10 s. */
+    private fun checkPlatformEntitlement() {
+        val appId = BuildConfig.META_APP_ID
+        if (appId.isBlank()) {
+            Log.i(TAG, "entitlement: META_APP_ID not configured (local/dev build)")
+            return
+        }
+        var resolved = false
+        runCatching {
+            com.meta.horizon.platform.ovr.Core.asyncInitialize(appId, applicationContext)
+                .onSuccess {
+                    com.meta.horizon.platform.ovr.requests.Entitlements.getIsViewerEntitled()
+                        .onSuccess {
+                            resolved = true
+                            Log.i(TAG, "entitlement check passed")
+                        }
+                        .onError { err ->
+                            resolved = true
+                            Log.e(TAG, "entitlement check failed: ${err.message}")
+                            runOnUiThread { finish() }
+                        }
+                }
+                .onError { err ->
+                    resolved = true
+                    Log.e(TAG, "platform SDK init error: ${err.message}")
+                    runOnUiThread { finish() }
+                }
+            activityScope.launch {
+                val deadline = System.nanoTime() + 10_000_000_000L
+                while (!resolved && System.nanoTime() < deadline) {
+                    com.meta.horizon.platform.ovr.requests.Request.runCallbacks()
+                    kotlinx.coroutines.delay(100L)
+                }
+            }
+        }.onFailure { e ->
+            Log.e(TAG, "platform SDK init failed", e)
+            finish()
+        }
     }
 
     override fun onSceneReady() {

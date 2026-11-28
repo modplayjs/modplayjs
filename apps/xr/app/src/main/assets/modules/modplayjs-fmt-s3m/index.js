@@ -765,12 +765,15 @@ function packPattern(pat, chn) {
       const payload = [];
       if (hasNote) {
         info |= 32 | c;
-        payload.push(e.note - 1);
+        const key = Math.max(0, e.note - 13);
+        const oct = Math.min(9, Math.floor(key / 12));
+        const semi = key % 12;
+        payload.push(oct << 4 | semi);
         payload.push(e.ins & 255);
       }
       if (hasVol) {
         info |= 64 | c;
-        payload.push(Math.min(63, e.vol - 1));
+        payload.push(Math.min(64, e.vol - 1));
       }
       if (hasFx) {
         info |= 128 | c;
@@ -787,7 +790,7 @@ function packPattern(pat, chn) {
 }
 var writeS3m = (mod) => {
   const w = new ByteWriter();
-  const ordnum = Math.max(1, mod.len);
+  const ordnum = Math.max(1, mod.len) + 1 & ~1;
   const insnum = Math.min(99, mod.ins);
   const smpnum = Math.min(99, mod.samples.length);
   const patnum = mod.pat;
@@ -800,13 +803,13 @@ var writeS3m = (mod) => {
   w.u16le(insnum);
   w.u16le(patnum);
   w.u16le(0);
-  w.u16le(4864 >> 4);
-  w.u16le(1);
+  w.u16le(4896);
+  w.u16le(2);
   w.ascii("SCRM", 4);
   w.u8(mod.gvol & 127);
   w.u8(mod.speed);
   w.u8(mod.bpm);
-  w.u8(32);
+  w.u8(128 | 48);
   w.zeros(1);
   w.u8(252);
   w.zeros(8);
@@ -819,13 +822,13 @@ var writeS3m = (mod) => {
       w.u8(255);
     }
   }
-  for (let i = 0; i < ordnum; i++) w.u8(mod.xxo[i] ?? 0);
+  for (let i = 0; i < ordnum; i++) w.u8(i < mod.len ? mod.xxo[i] ?? 0 : 255);
   const insPtrPos = w.bytes_.length;
   for (let i = 0; i < insnum; i++) w.u16le(0);
   const patPtrPos = w.bytes_.length;
   for (let i = 0; i < patnum; i++) w.u16le(0);
   for (let i = 0; i < 32; i++) {
-    w.u8(i < chnCount ? (mod.channels[i]?.pan ?? 128) >> 4 & 15 : 8);
+    w.u8(i < chnCount ? 32 | (mod.channels[i]?.pan ?? 128) >> 4 & 15 : 8);
   }
   const smpDataOffs = [];
   const paraOf = (off) => off >> 4;
@@ -848,13 +851,11 @@ var writeS3m = (mod) => {
     w.u8(0);
     w.u8(0);
     w.u8(smp && smp.loopEnd > smp.loopStart ? 1 : 0);
-    w.u16le(smp?.c5spd ?? 8363);
-    w.zeros(14);
+    w.u32le(smp?.c5spd ?? 8363);
+    w.zeros(12);
     w.ascii(ASCII(ins.name), 28);
     w.ascii("SCRS", 4);
-    const seg = smpDataOffs[i] ?? 0;
-    w.patchU16le(memsegPos, seg >> 4);
-    w.patchU16le(insPtrPos + i * 2, insPtrs[i] >> 4);
+    void memsegPos;
   }
   const patPtrs = [];
   for (let p = 0; p < patnum; p++) {
@@ -864,14 +865,6 @@ var writeS3m = (mod) => {
     w.u16le(packed.length + 2);
     w.bytes(packed);
   }
-  for (let i = 0; i < insnum; i++) {
-    const bodyStart = insPtrs[i];
-    const seg = paraOf(smpDataOffs[i] ?? 0);
-    w.patchU32le(insPtrPos + i * 2, paraOf(bodyStart));
-    w.patchU16le(bodyStart + 12, seg);
-    w.u8;
-  }
-  for (let i = 0; i < patnum; i++) w.patchU16le(patPtrPos + i * 2, paraOf(patPtrs[i]));
   for (let i = 0; i < smpnum; i++) {
     const s = mod.samples[i];
     const len = s?.length ?? 0;
@@ -879,6 +872,14 @@ var writeS3m = (mod) => {
     smpDataOffs.push(w.bytes_.length);
     if (s) w.bytes(s.data.subarray(0, len));
   }
+  for (let i = 0; i < insnum; i++) {
+    const bodyStart = insPtrs[i];
+    const seg = paraOf(smpDataOffs[i] ?? 0);
+    w.patchU16le(insPtrPos + i * 2, paraOf(bodyStart));
+    w.bytes_[bodyStart + 13] = seg >> 16 & 255;
+    w.patchU16le(bodyStart + 14, seg & 65535);
+  }
+  for (let i = 0; i < patnum; i++) w.patchU16le(patPtrPos + i * 2, paraOf(patPtrs[i]));
   void w.patchU32le;
   return w.bytes_;
 };

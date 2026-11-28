@@ -250,13 +250,16 @@ function parseMPEGFrame(data, off = 0) {
   const mpegId = mpegVersion === 3 ? 0 : 1;
   const sampleRate = SAMPLING_RATES[mpegVersion][samplerateIndex];
   if (sampleRate === 0) return null;
+  if (bitrateIndex === 0) return null;
   const bitRate = BIT_RATES[mpegId][layer][bitrateIndex] * 1e3 / 8;
-  const frameSize = Math.floor(bitRate * SAMPLES_PER_FRAME[mpegId][layer] / sampleRate) + padding;
+  const frameSize = layer === 0 ? (Math.floor(bitRate * SAMPLES_PER_FRAME[mpegId][layer] / sampleRate / 4) + padding) * 4 : Math.floor(bitRate * SAMPLES_PER_FRAME[mpegId][layer] / sampleRate) + padding;
   const numSamples = SAMPLES_PER_FRAME[mpegId][layer];
   let isLAME = false;
   if (layer === 2) {
-    const sideInfo = SIDE_INFO_SIZE[mpegId][mpegId === 0 ? 1 : 0];
-    const magicOff = off + 4 + sideInfo;
+    const isMono = (data[off + 3] >> 6 & 3) === 3;
+    const hasCrc = (b1 & 1) === 0;
+    const sideInfo = SIDE_INFO_SIZE[mpegId][isMono ? 0 : 1];
+    const magicOff = off + 4 + (hasCrc ? 2 : 0) + sideInfo;
     if (magicOff + 4 <= data.length) {
       const magic = String.fromCharCode(data[magicOff], data[magicOff + 1], data[magicOff + 2], data[magicOff + 3]);
       if (magic === "Xing" || magic === "Info") isLAME = true;
@@ -2347,9 +2350,9 @@ function unpackMo3DeltaPredictionSample(data, off, dst, length, numChannels, is1
       carry = val & 1;
       val >>= 1;
       if (carry === 0) val = ~val & mask;
-      const delta = val >= 32768 ? val - 65536 : val >= 128 ? val - 256 : val;
+      const delta = is16 ? val >= 32768 ? val - 65536 : val : val >= 128 ? val - 256 : val;
       val = val + next & mask;
-      const out = val >= 32768 ? val - 65536 : val >= 128 ? val - 256 : val;
+      const out = is16 ? val >= 32768 ? val - 65536 : val : val >= 128 ? val - 256 : val;
       dst[p] = out;
       p += numChannels;
       const sval = out;
@@ -2638,13 +2641,17 @@ function mo3Load(bytes, ctx) {
     rawSamples.push(raw);
   }
   mod.samples = rawSamples;
-  if (isXm) {
+  if (isXm || mod.instruments.length > 0) {
+    const noteStart = isXm ? 12 : 0;
+    const noteEnd = isXm ? 108 : 120;
     for (const ins of mod.instruments) {
       if (ins.sub.length !== 0) continue;
       const used = /* @__PURE__ */ new Set();
-      for (let k = 12; k < 108; k++) {
-        const sid = ins.map[k];
-        if (sid !== 255 && sid !== 0) used.add(sid);
+      for (let k = noteStart; k < noteEnd; k++) {
+        const rawSid = ins.map[k];
+        if (rawSid === 255) continue;
+        const sid = isXm ? rawSid : rawSid - 1;
+        if (sid >= 0 && sid < sampleHeaders.length) used.add(sid);
       }
       const subIndexBySid = /* @__PURE__ */ new Map();
       let n = 0;
@@ -2692,9 +2699,10 @@ function mo3Load(bytes, ctx) {
           ifr: 0
         });
       } else {
-        for (let k = 12; k < 108; k++) {
-          const sid = ins.map[k];
-          ins.map[k] = subIndexBySid.get(sid) ?? 255;
+        for (let k = noteStart; k < noteEnd; k++) {
+          const rawSid = ins.map[k];
+          const sid = isXm ? rawSid : rawSid - 1;
+          ins.map[k] = rawSid === 255 ? 255 : subIndexBySid.get(sid) ?? 255;
         }
       }
       ins.nsm = ins.sub.length;

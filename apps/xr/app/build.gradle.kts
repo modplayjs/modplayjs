@@ -253,24 +253,13 @@ configure<com.android.build.api.dsl.ApplicationExtension> {
         versionCode = 1
         versionName = "0.1.0"
 
-        // Where the published engine catalog lives. Empty disables the update
-        // UI; a build can set it with -PengineCatalogUrl=... or
-        // MODPLAY_ENGINE_CATALOG_URL in the environment.
-        val catalogUrl =
-            (project.findProperty("engineCatalogUrl") as String?)
-                ?: System.getenv("MODPLAY_ENGINE_CATALOG_URL")
+        // Meta Horizon Store App ID for VRC.Quest.Security.1 entitlement check.
+        // Pass -PmetaAppId=... or set META_APP_ID in the environment for Store builds.
+        val metaAppId =
+            (project.findProperty("metaAppId") as String?)
+                ?: System.getenv("META_APP_ID")
                 ?: ""
-        buildConfigField("String", "ENGINE_CATALOG_URL", "\"$catalogUrl\"")
-
-        // Ed25519 public key (base64, SPKI/DER) that signs the engine catalog.
-        // Empty in debug builds is allowed and logged; a release build without
-        // it fails at assembly time, because an unverifiable engine update is
-        // worse than no update.
-        val catalogPubKey =
-            (project.findProperty("engineCatalogPubKey") as String?)
-                ?: System.getenv("MODPLAY_ENGINE_CATALOG_PUBKEY")
-                ?: ""
-        buildConfigField("String", "ENGINE_CATALOG_PUBKEY", "\"$catalogPubKey\"")
+        buildConfigField("String", "META_APP_ID", "\"$metaAppId\"")
 
         ndk { abiFilters += listOf("arm64-v8a") }
 
@@ -375,6 +364,9 @@ dependencies {
     implementation(libs.meta.spatial.sdk.mruk)
     // Interaction SDK: hands + controllers through one pointer model.
     implementation(libs.meta.spatial.sdk.isdk)
+
+    // Meta Horizon Platform SDK (VRC.Quest.Security.1 entitlement check).
+    implementation("com.meta.horizon.platform.ovr:android-platform-sdk:77.0.1")
 
     // Meta VR OS SDK (207). compileOnly: the AAR is API stubs plus docs,
     // Horizon OS ships the implementation at runtime.

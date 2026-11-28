@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-14T21:41:39.182Z",
+  "generated": "2026-11-28T17:21:29.583Z",
   "layout": "modules/<name>/index.js",
   "always": [
     "modplayjs-core",
@@ -39,8 +39,8 @@
     "modplayjs-fmt-669": {
       "specifier": "@modplayjs/fmt-669",
       "asset": "modplayjs-fmt-669/index.js",
-      "bytes": 6980,
-      "sha256": "53fcad63c5d21a80a1a36b6139b89f6a63eb6298f5b167a499caea8e111e6c05",
+      "bytes": 6988,
+      "sha256": "a4b208d24e9d49cbdfaa4943373367b9738871e0fb4323ae4a5ee81bc81624ab",
       "version": "0.2.2",
       "imports": [
         "@modplayjs/core",
@@ -93,8 +93,8 @@
     "modplayjs-fmt-it": {
       "specifier": "@modplayjs/fmt-it",
       "asset": "modplayjs-fmt-it/index.js",
-      "bytes": 47088,
-      "sha256": "3aaab6cd0a92891744e691373c03ce2cb5d6f4a93964d9387267793b8a64732c",
+      "bytes": 47102,
+      "sha256": "ca3f3f97701d66f9a1bee1f10df40bac031553b263d55dc5273c3a73160d1006",
       "version": "0.2.2",
       "imports": [
         "@modplayjs/core"
@@ -113,8 +113,8 @@
     "modplayjs-fmt-mid": {
       "specifier": "@modplayjs/fmt-mid",
       "asset": "modplayjs-fmt-mid/index.js",
-      "bytes": 86231,
-      "sha256": "48b0783b0a947384a1ca3d7ba610af3c888dc3782af84a5777ec99053b9b80d5",
+      "bytes": 86547,
+      "sha256": "5e2a3952de59c4e64118b323844d959279b6206df8c5b05106329fd258159c0b",
       "version": "0.2.3",
       "imports": [
         "@modplayjs/core"
@@ -123,8 +123,8 @@
     "modplayjs-fmt-mo3": {
       "specifier": "@modplayjs/fmt-mo3",
       "asset": "modplayjs-fmt-mo3/index.js",
-      "bytes": 103916,
-      "sha256": "ab727b98dd0d4f57831c836459f98b99e21dd7708cd52c9cd247407e24e89e3f",
+      "bytes": 104490,
+      "sha256": "a4b97d182dd3c35a98b3adec41d6e3c9bc017012a3b4055ca643082dc693b18f",
       "version": "0.2.2",
       "imports": [
         "@modplayjs/core",
@@ -135,8 +135,8 @@
     "modplayjs-fmt-mod": {
       "specifier": "@modplayjs/fmt-mod",
       "asset": "modplayjs-fmt-mod/index.js",
-      "bytes": 61947,
-      "sha256": "0212923e4f49d61760bd2b5e6be6aa80982d002a7f0873e5bfd557df3b10dd0a",
+      "bytes": 62322,
+      "sha256": "438d30f797cde00fc1617068a8af436a432fade13d81a847ce8da7424dd9cdfb",
       "version": "0.2.2",
       "imports": [
         "@modplayjs/core"
@@ -167,8 +167,8 @@
     "modplayjs-fmt-s3m": {
       "specifier": "@modplayjs/fmt-s3m",
       "asset": "modplayjs-fmt-s3m/index.js",
-      "bytes": 25004,
-      "sha256": "e50180a143c60e05aa54000ac24b94235a54bb487f1eda51e39d3c5a19af4c04",
+      "bytes": 25112,
+      "sha256": "ad70f80f4b84c644de874156cd4277dfacd6a30c8ba74e47c2c3a26c28ac917e",
       "version": "0.2.2",
       "imports": [
         "@modplayjs/core"
@@ -188,8 +188,8 @@
     "modplayjs-fmt-sid": {
       "specifier": "@modplayjs/fmt-sid",
       "asset": "modplayjs-fmt-sid/index.js",
-      "bytes": 276668,
-      "sha256": "aca12ab504c7f0b2ffc45e454db1dec35f4c6d09c11d2a8e5320ee9eb8cd61ef",
+      "bytes": 277369,
+      "sha256": "272711df9031ce88ae7c50c5cec63323a7a2b4c11d0c48f740395bbc36135613",
       "version": "0.2.3",
       "imports": [
         "@modplayjs/core"
@@ -219,8 +219,8 @@
     "modplayjs-fmt-xm": {
       "specifier": "@modplayjs/fmt-xm",
       "asset": "modplayjs-fmt-xm/index.js",
-      "bytes": 34037,
-      "sha256": "b836d0070140aafb64ddc09d2bc8f971b30393967ed15d62db8405f1d7c12f65",
+      "bytes": 34011,
+      "sha256": "75c6a93e13c8fa2a7c4db0caf014f37dc6916f9654303573dedcfb9972f5c0f0",
       "version": "0.2.2",
       "imports": [
         "@modplayjs/core",

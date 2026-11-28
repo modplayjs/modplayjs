@@ -57,7 +57,9 @@ function tml_parsemessage(messages, p, mem) {
     if ((p.last_status & 128) === 0) return -1;
     p.buf--;
     status = p.last_status;
-  } else p.last_status = status;
+  } else {
+    p.last_status = status < 240 ? status : 0;
+  }
   if (p.message_array_size === p.message_count) {
     p.message_array_size += p.message_array_size === 0 ? 64 : p.message_array_size > 4096 ? 1024 : p.message_array_size;
     if (p.message_array_size < p.message_count + 1) return -1;
@@ -65,6 +67,7 @@ function tml_parsemessage(messages, p, mem) {
   evt = new TmlMessage();
   if (status === TML_SYSEX || status === TML_EOX) {
     const sysexlen = tml_readvariablelength(p, mem);
+    if (sysexlen < 0) return -1;
     p.buf += sysexlen;
     if (p.buf > p.buf_end) {
       p.buf = p.buf_end;
@@ -75,7 +78,7 @@ function tml_parsemessage(messages, p, mem) {
     const meta_type = tml_readbyte(p, mem);
     const buflen = tml_readvariablelength(p, mem);
     const metadata = p.buf;
-    if (meta_type < 0) return -1;
+    if (meta_type < 0 || buflen < 0) return -1;
     if (buflen > 0 && (p.buf += buflen) > p.buf_end) {
       p.buf = p.buf_end;
       return -1;
@@ -146,7 +149,7 @@ function tml_load_stream(read) {
   if (midi_header[12] & 128) return messages.length ? messages[0] : null;
   num_tracks = midi_header[10] << 8 | midi_header[11];
   division = midi_header[12] << 8 | midi_header[13];
-  if (num_tracks <= 0 && division <= 0) return messages.length ? messages[0] : null;
+  if (num_tracks <= 0 || division <= 0) return messages.length ? messages[0] : null;
   const tracks = [];
   for (let i = 0; i !== num_tracks; i++) tracks.push({ Idx: 0, End: 0, Ticks: 0 });
   const tracksEnd = num_tracks;
@@ -154,10 +157,16 @@ function tml_load_stream(read) {
     const t = tracks[ti];
     const track_header = new Uint8Array(8);
     if (read(track_header, 8) !== 8) break;
-    if (track_header[0] !== 77 || track_header[1] !== 84 || track_header[2] !== 114 || track_header[3] !== 107)
-      break;
-    const track_length = track_header[7] | track_header[6] << 8 | track_header[5] << 16 | track_header[4] << 24;
-    if (track_length < 0) break;
+    const track_length = (track_header[7] | track_header[6] << 8 | track_header[5] << 16 | track_header[4] << 24) >>> 0;
+    if (track_length > 2147483647) break;
+    if (track_header[0] !== 77 || track_header[1] !== 84 || track_header[2] !== 114 || track_header[3] !== 107) {
+      if (trackbufsize < track_length) {
+        trackbuf = new Uint8Array(trackbufsize = track_length);
+      }
+      if (read(trackbuf, track_length) !== track_length) break;
+      ti--;
+      continue;
+    }
     if (trackbufsize < track_length) {
       trackbuf = new Uint8Array(trackbufsize = track_length);
     }
@@ -165,6 +174,7 @@ function tml_load_stream(read) {
     t.Idx = p.message_count;
     p.buf = 0;
     p.buf_end = track_length;
+    p.last_status = 0;
     for (; p.buf !== p.buf_end; ) {
       const type = tml_parsemessage(messages, p, trackbuf);
       if (type === TML_EOT || type < 0) break;
