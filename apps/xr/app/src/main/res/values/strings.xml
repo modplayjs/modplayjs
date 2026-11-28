@@ -190,4 +190,6 @@
     <string name="xr_occ_heavy">Heavy (Bunker/Mute)</string>
     <string name="xr_occ_realistic_hint">Simulates physical room acoustics: highs &amp; mids are dampened (-12 dB), bass diffracts around panels.</string>
     <string name="xr_occ_heavy_hint">Game-style heavy muting: highs &amp; mids are 100% muted, bass is cut off (-18 dB).</string>
+    <string name="xr_channels_hint_tap">Tap: Mute</string>
+    <string name="xr_channels_hint_hold">Hold: Solo</string>
 </resources>

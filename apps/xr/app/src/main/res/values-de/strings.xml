@@ -190,4 +190,6 @@
     <string name="xr_occ_heavy">Stark (Bunker/Mute)</string>
     <string name="xr_occ_realistic_hint">Simuliert echte Raumakustik: Mitten &amp; Höhen werden gedämpft (-12 dB), Bass beugt sich um das Panel.</string>
     <string name="xr_occ_heavy_hint">Spiele-Style Dämpfung: Mitten &amp; Höhen werden zu 100% stummgeschaltet, Bass stark abgesenkt (-18 dB).</string>
+    <string name="xr_channels_hint_tap">Tippen: Stumm</string>
+    <string name="xr_channels_hint_hold">Halten: Solo</string>
 </resources>

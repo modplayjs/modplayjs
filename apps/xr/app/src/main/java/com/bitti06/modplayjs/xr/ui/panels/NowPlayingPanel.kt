@@ -225,43 +225,63 @@ fun NowPlayingPanel() {
         }
 
         if (state.settings.view.showChannelStrip && playback.channels > 0) {
-            LazyRow(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(PanelTokens.GapSm),
             ) {
-                items(playback.channels) { i ->
-                    val muted = playback.muted.contains(i)
-                    val isSolo = playback.solo == i
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(
-                                when {
-                                    isSolo -> PanelTokens.AccentAlt
-                                    muted -> PanelTokens.SurfaceSunken
-                                    else -> PanelTokens.SurfaceRaised
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.xr_channels_hint_tap),
+                        fontSize = PanelTokens.Meta,
+                        color = PanelTokens.TextDim,
+                    )
+                    Text(
+                        stringResource(R.string.xr_channels_hint_hold),
+                        fontSize = PanelTokens.Meta,
+                        color = PanelTokens.TextFaint,
+                    )
+                }
+                LazyRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    items(playback.channels) { i ->
+                        val muted = playback.muted.contains(i)
+                        val isSolo = playback.solo == i
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(
+                                    when {
+                                        isSolo -> PanelTokens.AccentAlt
+                                        muted -> PanelTokens.SurfaceSunken
+                                        else -> PanelTokens.SurfaceRaised
+                                    },
+                                )
+                                .combinedClickable(
+                                    onClick = { XrStore.toggleMute(i) },
+                                    onLongClick = { XrStore.toggleSolo(i) },
+                                )
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                (i + 1).toString().padStart(2, '0'),
+                                fontSize = PanelTokens.Mono,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = if (isSolo || !muted) FontWeight.Bold else FontWeight.Normal,
+                                color = when {
+                                    isSolo -> PanelTokens.OnAccent
+                                    muted -> PanelTokens.TextFaint
+                                    playback.spatialEnabled && i < playback.azimuths.size -> PanelTokens.Accent
+                                    else -> PanelTokens.TextDim
                                 },
                             )
-                            .combinedClickable(
-                                onClick = { XrStore.toggleMute(i) },
-                                onLongClick = { XrStore.toggleSolo(i) },
-                            )
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            (i + 1).toString().padStart(2, '0'),
-                            fontSize = PanelTokens.Mono,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = if (isSolo || !muted) FontWeight.Bold else FontWeight.Normal,
-                            color = when {
-                                isSolo -> PanelTokens.OnAccent
-                                muted -> PanelTokens.TextFaint
-                                playback.spatialEnabled && i < playback.azimuths.size -> PanelTokens.Accent
-                                else -> PanelTokens.TextDim
-                            },
-                        )
+                        }
                     }
                 }
             }
