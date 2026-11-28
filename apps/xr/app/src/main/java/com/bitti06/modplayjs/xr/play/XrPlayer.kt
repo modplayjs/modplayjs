@@ -2031,9 +2031,9 @@ class XrPlayer(
             }
             if (markerSizes.size < positions.size) {
                 markerSizes = FloatArray(positions.size) { -1f }
-                markerActive = BooleanArray(positions.size) { false }
-                markerColors = colors
             }
+            markerActive = BooleanArray(positions.size) { false }
+            markerColors = colors
             labelYaw = FloatArray(positions.size) { Float.NaN }
             labelPoints.clear()
             for (i in positions.indices) {
