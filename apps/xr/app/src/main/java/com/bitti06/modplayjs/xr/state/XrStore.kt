@@ -296,7 +296,7 @@ object XrStore {
     }
 
     fun updateSettings(transform: (AndroidSettings) -> AndroidSettings) {
-        player?.update(transform)
+        player?.update(transform) { refresh() }
     }
 
     fun setFreeLayout(on: Boolean) {

@@ -716,7 +716,10 @@ class XrPlayer(
         }
     }
 
-    fun update(transform: (AndroidSettings) -> AndroidSettings) {
+    fun update(
+        transform: (AndroidSettings) -> AndroidSettings,
+        onUpdated: (() -> Unit)? = null,
+    ) {
         submit {
             val oldGrab = settings.view.grabSources
             settings = transform(settings)
@@ -730,6 +733,7 @@ class XrPlayer(
                 if (debugVisible) rebuildMarkers()
             }
             publish(playing)
+            onUpdated?.invoke()
         }
     }
 
