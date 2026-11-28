@@ -2048,7 +2048,7 @@ class XrPlayer(
                 components += Transform(Pose(positions[i], Quaternion(0f, yawDeg, 0f)))
                 components += Scale(Vector3(MARKER_MIN, MARKER_MIN, MARKER_MIN))
                 components += Material().apply {
-                    baseColor = MARKER_SILENT_COLOR
+                    baseColor = colors[i]
                     unlit = true
                 }
                 components += Visible(true)
@@ -2077,7 +2077,7 @@ class XrPlayer(
                 )
                 labelComponents += Scale(Vector3(MARKER_LABEL_SCALE, MARKER_LABEL_SCALE, MARKER_LABEL_SCALE))
                 labelComponents += Material().apply {
-                    baseColor = MARKER_SILENT_COLOR
+                    baseColor = colors[i]
                     unlit = true
                 }
                 labelComponents += Visible(true)
@@ -2269,19 +2269,6 @@ class XrPlayer(
         mainHandler.post {
             for (i in markers.indices) {
                 val lvl = snapshot.getOrElse(i) { 0f }
-                val active = lvl >= MARKER_SILENT_LEVEL
-                if (i < markerActive.size && markerActive[i] != active) {
-                    markerActive[i] = active
-                    val c = if (active) markerColors.getOrElse(i) { MARKER_SILENT_COLOR } else MARKER_SILENT_COLOR
-                    markers[i].setComponent(Material().apply {
-                        baseColor = c
-                        unlit = true
-                    })
-                    markerLabels.getOrNull(i)?.setComponent(Material().apply {
-                        baseColor = c
-                        unlit = true
-                    })
-                }
                 val size = MARKER_MIN + lvl * MARKER_RANGE
                 val shown = markerSizes.getOrElse(i) { -1f }
                 if (kotlin.math.abs(size - shown) < MARKER_STEP) continue
