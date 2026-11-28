@@ -2489,7 +2489,7 @@ class XrPlayer(
          * from glyphs on the XY plane and is treated as +Z-facing here; a
          * mirrored label on the headset means this is 180.
          */
-        private const val LABEL_YAW_OFFSET_DEG = 0f
+        private const val LABEL_YAW_OFFSET_DEG = 180f
         private const val KEY_SPATIAL = "spatialEnabled"
         private const val KEY_WET = "reverbWet"
         private const val KEY_SPREAD = "sourceSpread"
