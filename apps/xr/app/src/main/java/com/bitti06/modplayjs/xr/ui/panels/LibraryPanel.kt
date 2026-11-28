@@ -154,7 +154,11 @@ fun LibraryPanel() {
                     )
 
                     val favCount = remember(result.tracks, favorites) {
-                        result.tracks.count { it.uri.toString() in favorites }
+                        result.tracks.count { it.uriString in favorites }
+                    }
+                    val recentCount = remember(result.tracks, recentsVersion) {
+                        val trackUris = result.tracks.mapTo(HashSet(result.tracks.size)) { it.uriString }
+                        XrStore.recents().count { it in trackUris }
                     }
                     val folderCounts = remember(result.tracks) {
                         result.tracks.groupingBy { it.folder }.eachCount()
@@ -173,7 +177,7 @@ fun LibraryPanel() {
                     NavItem(
                         label = stringResource(R.string.xr_filter_recent),
                         icon = "🕒",
-                        count = XrStore.recents().size,
+                        count = recentCount,
                         selected = filter == Filter.Recent,
                         onClick = {
                             filter = Filter.Recent
