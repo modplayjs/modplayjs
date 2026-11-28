@@ -95,8 +95,11 @@ function packPattern(pat: ModuleData['patterns'][number], chn: number): Uint8Arr
       const payload: number[] = [];
       if (hasNote) {
         info |= 0x20 | c; // note + instrument (S3M info bit 0x20)
-        // our internal note is 1-based; S3M stores C-0 = 1
-        payload.push(e.note - 1);
+        // S3M note byte: (octave << 4) | semitone, where internal C-0 = 13 -> S3M 0x00
+        const key = Math.max(0, e.note - 13);
+        const oct = Math.min(9, Math.floor(key / 12));
+        const semi = key % 12;
+        payload.push((oct << 4) | semi);
         payload.push(e.ins & 0xff);
       }
       if (hasVol) {
@@ -119,7 +122,7 @@ function packPattern(pat: ModuleData['patterns'][number], chn: number): Uint8Arr
 
 const writeS3m = (mod: ModuleData): Uint8Array => {
   const w = new ByteWriter();
-  const ordnum = Math.max(1, mod.len);
+  const ordnum = (Math.max(1, mod.len) + 1) & ~1; // S3M requires even ordnum
   const insnum = Math.min(99, mod.ins);
   const smpnum = Math.min(99, mod.samples.length);
   const patnum = mod.pat;
@@ -134,8 +137,8 @@ const writeS3m = (mod: ModuleData): Uint8Array => {
   w.u16le(insnum);
   w.u16le(patnum); // no smpnum in the S3M header — instruments ARE samples
   w.u16le(0);           // 0x26: flags — no ST2 vibrato etc.
-  w.u16le(0x1300 >> 4); // 0x28: version (cwt/2 convention: 0x1300>>4)
-  w.u16le(1);           // 0x2A: ffi — signed 8-bit PCM
+  w.u16le(0x1320);      // 0x28: version (Scream Tracker 3.20)
+  w.u16le(2);           // 0x2A: ffi — unsigned 8-bit PCM (matches s.data)
   w.ascii('SCRM', 4);   // 0x2C: tag (loader: readmem32b@44)
   w.u8(mod.gvol & 0x7f);
   w.u8(mod.speed);
@@ -156,8 +159,8 @@ const writeS3m = (mod: ModuleData): Uint8Array => {
     }
   }
 
-  // order table
-  for (let i = 0; i < ordnum; i++) w.u8(mod.xxo[i] ?? 0);
+  // order table (pad trailing slot with 0xff)
+  for (let i = 0; i < ordnum; i++) w.u8(i < mod.len ? (mod.xxo[i] ?? 0) : 0xff);
 
   // instrument / sample / pattern pointers (para-aligned, patched later)
   const insPtrPos = w.bytes_.length;
@@ -165,9 +168,9 @@ const writeS3m = (mod: ModuleData): Uint8Array => {
   const patPtrPos = w.bytes_.length;
   for (let i = 0; i < patnum; i++) w.u16le(0);
 
-  // default pan table (32 bytes, 0xfc marker written above)
+  // default pan table (32 bytes, 0xfc marker written above; bit 5 = S3M_PAN_SET)
   for (let i = 0; i < 32; i++) {
-    w.u8(i < chnCount ? ((mod.channels[i]?.pan ?? 0x80) >> 4) & 0x0f : 0x08);
+    w.u8(i < chnCount ? 0x20 | (((mod.channels[i]?.pan ?? 0x80) >> 4) & 0x0f) : 0x08);
   }
 
   const smpDataOffs: number[] = [];
@@ -214,19 +217,6 @@ const writeS3m = (mod: ModuleData): Uint8Array => {
     w.bytes(packed);
   }
 
-  // patch instrument pointers + memseg + sample para pointers
-  for (let i = 0; i < insnum; i++) {
-    const bodyStart = insPtrs[i]!;
-    const seg = paraOf(smpDataOffs[i] ?? 0);
-    w.patchU32le(insPtrPos + i * 2, paraOf(bodyStart));
-    // memseg at body+0x0C: 3 bytes little-endian segment
-    w.patchU16le(bodyStart + 0x0c, seg);
-    w.u8; // (seg>>16 is 0 for files < 1MB)
-  }
-
-  // patch pattern pointers
-  for (let i = 0; i < patnum; i++) w.patchU16le(patPtrPos + i * 2, paraOf(patPtrs[i]!));
-
   // ---- sample data (para aligned) ----
   for (let i = 0; i < smpnum; i++) {
     const s = mod.samples[i];
@@ -235,6 +225,18 @@ const writeS3m = (mod: ModuleData): Uint8Array => {
     smpDataOffs.push(w.bytes_.length);
     if (s) w.bytes(s.data.subarray(0, len));
   }
+
+  // patch instrument pointers + memseg (offset 13 hi u8, offset 14 lo u16le)
+  for (let i = 0; i < insnum; i++) {
+    const bodyStart = insPtrs[i]!;
+    const seg = paraOf(smpDataOffs[i] ?? 0);
+    w.patchU16le(insPtrPos + i * 2, paraOf(bodyStart));
+    w.bytes_[bodyStart + 13] = (seg >> 16) & 0xff;
+    w.patchU16le(bodyStart + 14, seg & 0xffff);
+  }
+
+  // patch pattern pointers
+  for (let i = 0; i < patnum; i++) w.patchU16le(patPtrPos + i * 2, paraOf(patPtrs[i]!));
 
 
   void w.patchU32le;

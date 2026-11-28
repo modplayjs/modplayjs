@@ -84,7 +84,6 @@ const writeEvent = (w: ByteWriter, e: Event): void => {
   let fxt = e.fxt;
   let fxp = e.fxp;
   if (fxt > 0x0f) { fxt = 0; fxp = 0; }
-  if (fxt === 0x0e) { fxt = 0; fxp = 0; } // S-effects: format-specific, dropped
   w.u8((insHi << 4) | ((period >> 8) & 0x0f));
   w.u8(period & 0xff);
   w.u8((insLo << 4) | (fxt & 0x0f));
@@ -94,8 +93,8 @@ const writeEvent = (w: ByteWriter, e: Event): void => {
 const writeMod = (mod: ModuleData): Uint8Array => {
   const w = new ByteWriter();
   const smpCount = Math.min(31, mod.samples.length);
-  void mod.chn; // classic MOD layout is 4 channels (M.K.)
-  const patCount = Math.min(mod.pat, 64);
+  const chnCount = Math.max(1, Math.min(32, mod.chn || 4));
+  const patCount = Math.min(mod.pat, 128);
 
   // ---- title (20) + 31 sample headers (30 bytes each) ----
   w.ascii(mod.title || '', 20);
@@ -103,38 +102,46 @@ const writeMod = (mod: ModuleData): Uint8Array => {
     const s = i < mod.samples.length ? mod.samples[i] : undefined;
     w.ascii((s?.name ?? '').slice(0, 22), 22);
     if (!s || i >= smpCount) {
-      w.u16be(0); // words (2 bytes per sample word = 4 bytes/word pair)
+      w.u16be(0); // words
       w.u8(0); // finetune
       w.u8(0); // volume
-      w.u16be(0); // repeat
-      w.u16be(0); // replen
+      w.u16be(0); // repeat (words)
+      w.u16be(1); // replen (words, 1 = no loop)
     } else {
       const looped = s.loopEnd > s.loopStart;
-      w.u16be(Math.ceil(s.length / 2)); // words: 2 bytes per sample point
-      w.u8(s.finetune & 0x0f);
+      w.u16be(Math.ceil(s.length / 2)); // words: 2 bytes per word
+      w.u8(Math.round(s.finetune / 16) & 0x0f);
       w.u8(Math.min(64, s.volume));
-      w.u16be(looped ? s.loopStart : 0);
-      w.u16be(looped ? s.loopEnd - s.loopStart : 0);
+      w.u16be(looped ? Math.floor(s.loopStart / 2) : 0);
+      w.u16be(looped ? Math.max(1, Math.floor((s.loopEnd - s.loopStart) / 2)) : 1);
     }
   }
 
-  // ---- song length (1 byte) + tempo (1 byte, unused in 15-song format but M.K. reads it) ----
+  // ---- song length (1 byte) + restart (1 byte) ----
   w.u8(Math.min(128, mod.len));
-  w.u8(127); // old NoiseTracker tempo marker (ignored by M.K. loaders)
+  w.u8(mod.restart >= 0 && mod.restart < 128 ? mod.restart : 127);
 
-  // ---- order table (128 bytes; 0xFF past the end) ----
+  // ---- order table (128 bytes; 0x00 past the end) ----
   for (let i = 0; i < 128; i++) {
-    w.u8(i < mod.len && (mod.xxo[i] ?? 255) < patCount ? (mod.xxo[i] ?? 0) : 0xff);
+    w.u8(i < mod.len && (mod.xxo[i] ?? 255) < patCount ? (mod.xxo[i] ?? 0) : 0);
   }
 
   // ---- signature ----
-  w.ascii('M.K.', 4);
+  let magic = 'M.K.';
+  if (chnCount === 4) {
+    magic = patCount > 64 ? 'M!K!' : 'M.K.';
+  } else if (chnCount < 10) {
+    magic = `${chnCount}CHN`;
+  } else {
+    magic = `${String(chnCount).padStart(2, '0')}CH`;
+  }
+  w.ascii(magic, 4);
 
-  // ---- patterns (64 rows, 4 channels × 4 bytes per note) ----
+  // ---- patterns (64 rows, chnCount channels × 4 bytes per note) ----
   for (let p = 0; p < patCount; p++) {
-    const pat = mod.patterns[mod.xxo[p] ?? p];
+    const pat = mod.patterns[p];
     for (let r = 0; r < 64; r++) {
-      for (let c = 0; c < 4; c++) {
+      for (let c = 0; c < chnCount; c++) {
         const e = pat?.tracks[c]?.event[r];
         if (e) writeEvent(w, e);
         else writeEvent(w, { note: 0, ins: 0, vol: 0, fxt: 0, fxp: 0, f2t: 0, f2p: 0 });
@@ -146,7 +153,8 @@ const writeMod = (mod: ModuleData): Uint8Array => {
   for (let i = 0; i < smpCount; i++) {
     const s = mod.samples[i];
     if (!s || s.length === 0) continue;
-    const signed = new Uint8Array(s.length);
+    const paddedLen = Math.ceil(s.length / 2) * 2;
+    const signed = new Uint8Array(paddedLen);
     for (let j = 0; j < s.length; j++) {
       signed[j] = (s.data[j]! - 128) & 0xff; // unsigned → signed (two's complement)
     }

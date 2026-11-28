@@ -146,23 +146,23 @@ const writeIt = (mod: ModuleData): Uint8Array => {
   w.u16le(patnum);                      // 0x26
   w.u16le(0x0214);                      // 0x28: cwt
   w.u16le(0x0214);                      // 0x2A: cmwt
-  w.u16le(1);                           // 0x2C: flags — linear periods
+  w.u16le(0x01 | (insnum > 0 ? 0x04 : 0) | (mod.periodType === 1 ? 0x08 : 0)); // 0x2C: flags (STEREO | USE_INST | LINEAR)
   w.u16le(0);                           // 0x2E: special — no message
   w.u8(mod.gvol & 0x7f);                // 0x30: global volume
   w.u8(128);                            // 0x31: master volume
-  w.u8(0);                              // 0x32: 'is' (unused)
+  w.u8(mod.speed & 0xff);               // 0x32: initial speed
   w.u8(mod.bpm & 0xff);                 // 0x33: initial tempo
   w.u8(128);                            // 0x34: pan separation
   w.u8(0);                              // 0x35: pitch wheel depth
   w.u16le(0);                           // 0x36: message length
   w.u32le(0);                           // 0x38: message offset
   w.u32le(0);                           // 0x3C: reserved
-  // 0x40: channel pan table (bit 7 = muted); 0x80: channel volume table
+  // 0x40: channel pan table (0..64 active, bit 7 = muted); 0x80: channel volume table
   for (let i = 0; i < 64; i++) {
-    w.u8(i < mod.chn ? ((mod.channels[i]?.pan ?? 0x80) & 0x7f) | 0x80 : 0x80);
+    w.u8(i < mod.chn ? Math.min(64, (mod.channels[i]?.pan ?? 0x80) >> 2) : 0x80 | 32);
   }
   for (let i = 0; i < 64; i++) {
-    w.u8(i < mod.chn ? Math.min(64, (mod.channels[i]?.vol ?? 0x40) * 2) : 0);
+    w.u8(i < mod.chn ? Math.min(64, mod.channels[i]?.vol ?? 0x40) : 0);
   }
 
   // ---- order table at 192 ----
@@ -184,55 +184,50 @@ const writeIt = (mod: ModuleData): Uint8Array => {
     while (w.bytes_.length % 4 !== 0) w.zeros(1); // u32 alignment
     patOffsets.push(w.bytes_.length);
     const packed = packPattern(mod.patterns[p]!, mod.chn);
-    w.u16le(packed.length + 8); // pat_len: includes the 8-byte prologue
+    w.u16le(packed.length); // pat_len: packed data length (excludes 8-byte header)
     w.u16le(mod.patterns[p]!.rows);
     w.u16le(0); // reserved
     w.u16le(0); // reserved
     w.bytes(packed);
   }
 
-  // ---- instruments (new format, no envelopes) ----
+  // ---- instruments (IT 2.00+ IMPI format, 554 bytes) ----
   const insOffsets: number[] = [];
   for (let i = 0; i < insnum; i++) {
     while (w.bytes_.length % 4 !== 0) w.zeros(1);
     insOffsets.push(w.bytes_.length);
     const ins = mod.instruments[i]!;
-    w.ascii(ASCII(ins.name), 26);
-    w.zeros(1); // nos := 0 → new format
-    w.u8(0); // reserved
     const sub0 = ins.sub[0];
-    w.u8(sub0?.nna ?? 0); // NNA
-    w.u8(sub0?.dct ?? 0); // DCT
-    w.u8(sub0?.dca ?? 0); // DCA
-    w.u16le(Math.min(0x7fff, Math.max(0, Math.round((ins.rls ?? 0) * 0.666)))); // fadeout
-    w.u8(0x40); // pitch pan separation
-    w.u8(0); // pitch pan center
-    w.u8(0); // global volume
-    w.u8(0); // default pan
-    w.u32le(0); // random variation
-    w.zeros(2);
-    // Map: 120 note→sample entries (1-based in the file); subs index+1
+    w.ascii('IMPI', 4);                       // 0x00: magic
+    w.ascii(ASCII(ins.name).slice(0, 12), 13);// 0x04: dos filename (12 + nul)
+    w.u8(0);                                  // 0x11: 0x00
+    w.u8(sub0?.nna ?? 0);                     // 0x12: NNA
+    w.u8(sub0?.dct ?? 0);                     // 0x13: DCT
+    w.u8(sub0?.dca ?? 0);                     // 0x14: DCA
+    w.u16le(Math.min(0x7fff, Math.max(0, Math.round((ins.rls ?? 0) * 0.666)))); // 0x15: fadeout
+    w.u8(0);                                  // 0x17: pitch-pan separation
+    w.u8(60);                                 // 0x18: pitch-pan center (C-5)
+    w.u8(128);                                // 0x19: global volume (0..128)
+    w.u8(128);                                // 0x1A: default pan (bit 7 = don't use)
+    w.u8(0);                                  // 0x1B: random volume variation
+    w.u8(0);                                  // 0x1C: random panning variation
+    w.u16le(0x0214);                          // 0x1D: tracker version
+    w.u8(ins.nsm & 0xff);                     // 0x1F: number of samples
+    w.u8(0);                                  // 0x20: reserved
+    w.ascii(ASCII(ins.name), 26);             // 0x21: instrument name
+    w.u8(sub0?.ifc ?? 0);                     // 0x3B: initial filter cutoff
+    w.u8(sub0?.ifr ?? 0);                     // 0x3C: initial filter resonance
+    w.u8(0);                                  // 0x3D: MIDI channel
+    w.u8(0);                                  // 0x3E: MIDI program
+    w.u16le(0);                               // 0x3F: MIDI bank
+    // 0x40: Note-Sample keyboard table (120 × [note, sample])
     for (let k = 0; k < 120; k++) {
       const sub = ins.sub[ins.map[k] ?? 0];
+      w.u8(k);
       w.u8(sub ? (sub.sid + 1) & 0xff : 0);
     }
-    // Envelope chunk: 1 byte flag... new format writes a full env section
-    // per envelope: (u8 flags, u8 npt, u8 sus loop points...) + point data
-    // All off: flags 0, npt 0, then the reserved tail (12+6+6+6+... = 36)
-    w.zeros(1); // vol env flags
-    w.zeros(1); // vol npt
-    w.zeros(2 + 2); // sus + loop
-    w.zeros(4); // point data u32le
-    w.zeros(1); // pan env flags
-    w.zeros(1); // pan npt
-    w.zeros(2 + 2);
-    w.zeros(4);
-    w.zeros(1); // pitch env flags
-    w.zeros(1); // pitch npt
-    w.zeros(2 + 2);
-    w.zeros(4);
-    w.zeros(4); // reserved
-    w.zeros(2); // dummy
+    // 0x130: 3 × 82-byte envelopes (volume, panning, pitch) + 4 reserved bytes
+    w.zeros(82 * 3 + 4);
   }
 
   // ---- samples (IMPS 80-byte header + data) ----
