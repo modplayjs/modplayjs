@@ -42,3 +42,7 @@ engine-keys/
 # Local test helper: URL of a catalog served from the dev machine.
 catalog-url.txt
 release
+
+# Local screenshot captures
+apps/xr/store_assets/captures/
+store_assets/captures/
