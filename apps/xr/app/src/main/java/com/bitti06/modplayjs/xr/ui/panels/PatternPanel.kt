@@ -278,33 +278,38 @@ private data class PatternPalette(
     val effect: Color,
     val empty: Color,
     val line: Color,
+    val noteStyle: SpanStyle = SpanStyle(color = note),
+    val insStyle: SpanStyle = SpanStyle(color = instrument),
+    val volStyle: SpanStyle = SpanStyle(color = volume),
+    val fxStyle: SpanStyle = SpanStyle(color = effect),
+    val emptyStyle: SpanStyle = SpanStyle(color = empty),
 )
 
 @Composable
 private fun patternPalette(colors: PatternColors): PatternPalette =
     remember(colors) {
         PatternPalette(
-            note = colors.note?.let { Color(it) } ?: PanelTokens.Text,
-            instrument = colors.instrument?.let { Color(it) } ?: PanelTokens.AccentAlt,
-            volume = colors.volume?.let { Color(it) } ?: PanelTokens.AccentWarm,
-            effect = colors.effect?.let { Color(it) } ?: PanelTokens.Accent,
-            empty = PanelTokens.TextFaint.copy(alpha = 0.55f),
+            note = colors.note?.let { Color(it) } ?: Color(0xFFF4F6FF),
+            instrument = colors.instrument?.let { Color(it) } ?: Color(0xFF4DE8D4),
+            volume = colors.volume?.let { Color(it) } ?: Color(0xFFFFB84D),
+            effect = colors.effect?.let { Color(it) } ?: Color(0xFFE07BFF),
+            empty = PanelTokens.TextFaint.copy(alpha = 0.50f),
             line = PanelTokens.Outline.copy(alpha = 0.7f),
         )
     }
 
 private fun AnnotatedString.Builder.appendCell(cell: String, palette: PatternPalette) {
     if (cell.length < CELL_CHARS) {
-        withStyle(SpanStyle(color = palette.empty)) { append(cell.padEnd(CELL_CHARS)) }
+        withStyle(palette.emptyStyle) { append(cell.padEnd(CELL_CHARS)) }
         return
     }
-    field(cell, 0, 3, NOTE_EMPTY, palette.note, palette.empty)
+    field(cell, 0, 3, NOTE_EMPTY, palette.noteStyle, palette.emptyStyle)
     append(' ')
-    field(cell, 4, 6, FIELD_EMPTY, palette.instrument, palette.empty)
+    field(cell, 4, 6, FIELD_EMPTY, palette.insStyle, palette.emptyStyle)
     append(' ')
-    field(cell, 7, 9, FIELD_EMPTY, palette.volume, palette.empty)
+    field(cell, 7, 9, FIELD_EMPTY, palette.volStyle, palette.emptyStyle)
     append(' ')
-    field(cell, 10, 13, FIELD_EMPTY, palette.effect, palette.empty)
+    field(cell, 10, 13, NOTE_EMPTY, palette.fxStyle, palette.emptyStyle)
 }
 
 private fun AnnotatedString.Builder.field(
@@ -312,11 +317,12 @@ private fun AnnotatedString.Builder.field(
     start: Int,
     end: Int,
     empty: String,
-    color: Color,
-    dim: Color,
+    style: SpanStyle,
+    dimStyle: SpanStyle,
 ) {
     val text = cell.substring(start, end)
-    withStyle(SpanStyle(color = if (text == empty) dim else color)) { append(text) }
+    val isEmpty = text == empty || text.isBlank()
+    withStyle(if (isEmpty) dimStyle else style) { append(text) }
 }
 
 /** Vertical lines at every channel boundary, so wide modules stay readable. */
