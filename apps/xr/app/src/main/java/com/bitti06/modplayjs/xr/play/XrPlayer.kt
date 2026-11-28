@@ -1033,6 +1033,13 @@ class XrPlayer(
         busBuffers = buffers
         reverbTrack = reverb
         reverbBuffer = reverbBuf
+        tracks.firstOrNull()?.let { t ->
+            Log.i(
+                TAG,
+                "audio bus track: rate=${t.sampleRate}Hz fmt=${t.audioFormat} bufFrames=${t.bufferSizeInFrames} " +
+                    "underruns=${t.underrunCount} reverbFmt=${reverb?.audioFormat ?: -1}",
+            )
+        }
         engine?.setSpatialWet(wetPercent)
         engine?.setSpatialOcclusionMode(occlusionMode)
         engine?.setSpatialRoom(roomWidth, roomDepth, roomHeight, ROOM_ABSORPTION)

@@ -65,10 +65,16 @@ void SpatialBusMixer::mixOne(const float* src, float* dst, int n, float gain) {
 }
 
 namespace {
+// Transparent soft-knee limiter: 1:1 linear for |x| <= 0.85, C1-smooth
+// rational knee above 0.85 asymptotically bounded to (-1, 1); NaN -> 0.
 inline float softClip(float x) {
-    if (x <= -1.2f) return -1.f;
-    if (x >= 1.2f) return 1.f;
-    return x - (x * x * x) * (1.f / 3.f);
+    if (!(x == x)) return 0.f; // NaN guard
+    const float a = std::fabs(x);
+    if (a <= 0.85f) return x;
+    if (!std::isfinite(a)) return x < 0.f ? -1.f : 1.f;
+    const float ex = a - 0.85f;
+    const float y = 0.85f + (0.15f * ex) / (0.15f + ex);
+    return x < 0.f ? -y : y;
 }
 } // namespace
 
@@ -77,15 +83,27 @@ void SpatialBusMixer::softLimit(const float* src, float* dst, int n, float headr
     int i = 0;
 #if defined(__ARM_NEON)
     const float32x4_t vHead = vdupq_n_f32(headroom);
-    const float32x4_t vLo = vdupq_n_f32(-1.2f);
-    const float32x4_t vHi = vdupq_n_f32(1.2f);
-    const float32x4_t vThird = vdupq_n_f32(1.f / 3.f);
+    const float32x4_t vKnee = vdupq_n_f32(0.85f);
+    const float32x4_t vSpan = vdupq_n_f32(0.15f);
+    const float32x4_t vZero = vdupq_n_f32(0.f);
+    const float32x4_t vMaxIn = vdupq_n_f32(1e6f);
+    const uint32x4_t vSignMask = vdupq_n_u32(0x80000000u);
     for (; i + 4 <= n; i += 4) {
         float32x4_t x = vmulq_f32(vld1q_f32(src + i), vHead);
-        x = vminq_f32(vmaxq_f32(x, vLo), vHi);
-        const float32x4_t x2 = vmulq_f32(x, x);
-        const float32x4_t x3 = vmulq_f32(x2, x);
-        vst1q_f32(dst + i, vmlsq_f32(x, x3, vThird));
+        // Replace NaN with 0 (x == x is false for NaN).
+        x = vbslq_f32(vceqq_f32(x, x), x, vZero);
+        const float32x4_t a = vminq_f32(vabsq_f32(x), vMaxIn);
+        const uint32x4_t over = vcgtq_f32(a, vKnee);
+        const float32x4_t ex = vmaxq_f32(vsubq_f32(a, vKnee), vZero);
+        const float32x4_t denom = vaddq_f32(vSpan, ex);
+        // One Newton-Raphson step on vrecpeq_f32 for accurate reciprocal.
+        float32x4_t inv = vrecpeq_f32(denom);
+        inv = vmulq_f32(inv, vrecpsq_f32(denom, inv));
+        const float32x4_t mag = vmlaq_f32(vKnee, vmulq_f32(vSpan, ex), inv);
+        const float32x4_t limited = vreinterpretq_f32_u32(
+            vorrq_u32(vandq_u32(vreinterpretq_u32_f32(x), vSignMask),
+                      vreinterpretq_u32_f32(mag)));
+        vst1q_f32(dst + i, vbslq_f32(over, limited, x));
     }
 #endif
     for (; i < n; ++i) {
