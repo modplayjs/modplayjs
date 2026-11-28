@@ -160,7 +160,7 @@ export function cRSID_setC64(): void {
       cRSID_C64.SID[2]!,
       cRSID_C64.SID[2]!.ChipModel,
       CRChannel.CRSID_CHANNEL_RIGHT,
-      h.Version >= 3 && h.SID2baseAddress ? 0xd000 + h.SID2baseAddress * 16 : 0,
+      h.Version >= 3 && h.SID2baseAddress >= 0x42 ? 0xd000 + h.SID2baseAddress * 16 : 0,
     );
 
     cRSID_createSIDchip(
@@ -168,7 +168,7 @@ export function cRSID_setC64(): void {
       cRSID_C64.SID[3]!,
       cRSID_C64.SID[3]!.ChipModel,
       CRChannel.CRSID_CHANNEL_BOTH,
-      h.Version >= 4 && h.SID3baseAddress ? 0xd000 + h.SID3baseAddress * 16 : 0,
+      h.Version >= 4 && h.SID3baseAddress >= 0x42 ? 0xd000 + h.SID3baseAddress * 16 : 0,
     );
 
     // ensure disabling SID4 in non-WebSID format: (NULL-ing not preferred as it can overwrite stuff and cause Segfault in sample-thread)

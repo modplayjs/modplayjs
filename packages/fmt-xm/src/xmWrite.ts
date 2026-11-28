@@ -96,7 +96,7 @@ function packPattern(pat: Pattern, chn: number): Uint8Array {
       if (e.vol > 0) {
         type |= 0x04;
         // XM volume column: 0x10..0x50 = volume 0..64
-        fields.push(0x10 + Math.min(64, e.vol) - 1);
+        fields.push(0x10 + Math.min(64, e.vol - 1));
       }
       if (e.fxt || e.fxp) {
         if (e.fxt) { type |= 0x08; fields.push(e.fxt & 0xff); }

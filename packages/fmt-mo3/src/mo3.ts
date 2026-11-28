@@ -943,9 +943,13 @@ function unpackMo3DeltaPredictionSample(
       val >>= 1;
       if (carry === 0) val = (~val) & mask;
 
-      const delta = val >= 0x8000 ? val - 0x10000 : val >= 0x80 ? val - 0x100 : val;
+      const delta = is16
+        ? (val >= 0x8000 ? val - 0x10000 : val)
+        : (val >= 0x80 ? val - 0x100 : val);
       val = (val + next) & mask;
-      const out = val >= 0x8000 ? val - 0x10000 : val >= 0x80 ? val - 0x100 : val;
+      const out = is16
+        ? (val >= 0x8000 ? val - 0x10000 : val)
+        : (val >= 0x80 ? val - 0x100 : val);
       (dst as Int16Array)[p] = out;
       p += numChannels;
       const sval = out;
@@ -1217,8 +1221,10 @@ export function mo3Load(bytes: Uint8Array, ctx: LoadCtx): ModuleData {
       if (ins.sub.length !== 0) continue;
       const used = new Set<number>();
       for (let k = noteStart; k < noteEnd; k++) {
-        const sid = ins.map[k]!;
-        if (sid !== 0xff && sid !== 0) used.add(sid);
+        const rawSid = ins.map[k]!;
+        if (rawSid === 0xff) continue;
+        const sid = isXm ? rawSid : rawSid - 1;
+        if (sid >= 0 && sid < sampleHeaders.length) used.add(sid);
       }
       const subIndexBySid = new Map<number, number>();
       let n = 0;
@@ -1245,8 +1251,9 @@ export function mo3Load(bytes: Uint8Array, ctx: LoadCtx): ModuleData {
         });
       } else {
         for (let k = noteStart; k < noteEnd; k++) {
-          const sid = ins.map[k]!;
-          ins.map[k] = subIndexBySid.get(sid) ?? 0xff;
+          const rawSid = ins.map[k]!;
+          const sid = isXm ? rawSid : rawSid - 1;
+          ins.map[k] = rawSid === 0xff ? 0xff : (subIndexBySid.get(sid) ?? 0xff);
         }
       }
       ins.nsm = ins.sub.length;

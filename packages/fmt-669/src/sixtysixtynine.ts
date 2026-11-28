@@ -67,7 +67,7 @@ function copyAdjust(r: Uint8Array, n: number): string {
 // ---------------------------------------------------------------------------
 
 export function c669Test(bytes: Uint8Array): boolean {
-  if (bytes.length < 241) return false;
+  if (bytes.length < 497) return false;
 
   // Marker: u16be 0x6966 ('if') or 0x4a4e ('JN').
   const id = (bytes[0]! << 8) | bytes[1]!;
@@ -128,7 +128,7 @@ export function c669Load(bytes: Uint8Array, ctx: LoadCtx): ModuleData {
   // len = first index where order[i] > nop (669_load.c:118-122)
   let len = 0;
   for (let i = 0; i < 128; i++) {
-    if (order[i]! > nop) break;
+    if (order[i]! >= nop) break;
     len = i + 1;
   }
   const xxo: number[] = [];

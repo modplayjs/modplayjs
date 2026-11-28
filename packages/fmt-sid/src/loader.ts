@@ -101,6 +101,7 @@ export function cRSID_processSIDfileData(filedata: Uint8Array, filesize: number)
   cRSID_C64.RealSIDmode = cRSID.RealSIDmode; // update shadowed copy used by the audio thread (sound-thread shouldn't run at this moment)
 
   if (header.LoadAddress === 0) {
+    if (header.HeaderSize + 2 > filesize) return null;
     // load-address taken from first 2 bytes of the C64 PRG
     cRSID.LoadAddress = ((filedata[header.HeaderSize + 1]! << 8) + filedata[header.HeaderSize + 0]!) >>> 0;
     SIDdataOffset = header.HeaderSize + 2;

@@ -187,7 +187,10 @@ function tml_parsemessage(
     if ((p.last_status & 0x80) === 0) return -1;
     p.buf--;
     status = p.last_status;
-  } else p.last_status = status;
+  } else {
+    // SMF 1.0: system/meta events (>= 0xF0) cancel running status
+    p.last_status = status < 0xf0 ? status : 0;
+  }
 
   if (p.message_array_size === p.message_count) {
     //start allocated memory size of message array at 64, double each time until 8192, then add 1024 entries until done
@@ -207,6 +210,7 @@ function tml_parsemessage(
     // `p.buf += tml_readvariablelength(...)` would snapshot p.buf BEFORE the
     // call and skip one byte short, so split the statements.
     const sysexlen = tml_readvariablelength(p, mem);
+    if (sysexlen < 0) return -1;
     p.buf += sysexlen;
     if (p.buf > p.buf_end) {
       p.buf = p.buf_end;
@@ -218,7 +222,7 @@ function tml_parsemessage(
     const meta_type = tml_readbyte(p, mem);
     const buflen = tml_readvariablelength(p, mem);
     const metadata = p.buf;
-    if (meta_type < 0) return -1;
+    if (meta_type < 0 || buflen < 0) return -1;
     if (buflen > 0 && (p.buf += buflen) > p.buf_end) {
       p.buf = p.buf_end;
       return -1;
@@ -358,6 +362,7 @@ export function tml_load_stream(
     t.Idx = p.message_count;
     p.buf = 0;
     p.buf_end = track_length;
+    p.last_status = 0;
     for (; p.buf !== p.buf_end; ) {
       const type = tml_parsemessage(messages, p, trackbuf!);
       if (type === TML_EOT || type < 0) break; //file end or illegal data encountered

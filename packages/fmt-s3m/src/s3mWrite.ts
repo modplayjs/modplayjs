@@ -104,7 +104,7 @@ function packPattern(pat: ModuleData['patterns'][number], chn: number): Uint8Arr
       }
       if (hasVol) {
         info |= 0x40 | c;
-        payload.push(Math.min(63, e.vol - 1)); // 0 = keep, 1..63 = 4..252
+        payload.push(Math.min(64, e.vol - 1)); // S3M volume 0..64
       }
       if (hasFx) {
         info |= 0x80 | c;
@@ -143,7 +143,7 @@ const writeS3m = (mod: ModuleData): Uint8Array => {
   w.u8(mod.gvol & 0x7f);
   w.u8(mod.speed);
   w.u8(mod.bpm);
-  w.u8(0x20); // master volume (0x2x = stereo)
+  w.u8(0x80 | 0x30); // master volume (bit 7 = stereo, 0x30 = 48)
   w.zeros(1); // ultraclick
   w.u8(0xfc); // default pan present
   w.zeros(8); // reserved
@@ -198,13 +198,11 @@ const writeS3m = (mod: ModuleData): Uint8Array => {
     w.u8(0);                                 // 29: reserved
     w.u8(0);                                 // 30: pack — unpacked
     w.u8(smp && smp.loopEnd > smp.loopStart ? 1 : 0); // 31: flags — loop
-    w.u16le(smp?.c5spd ?? 8363);             // 32: c2spd
-    w.zeros(14);                             // 34: reserved
+    w.u32le(smp?.c5spd ?? 8363);             // 32: c2spd (u32le)
+    w.zeros(12);                             // 36: reserved (12 bytes)
     w.ascii(ASCII(ins.name), 28);            // 48: sample name
     w.ascii('SCRS', 4);                      // 76: magic
-    const seg = smpDataOffs[i] ?? 0;         // sample data placed earlier
-    w.patchU16le(memsegPos, seg >> 4);
-    w.patchU16le(insPtrPos + i * 2, insPtrs[i]! >> 4);
+    void memsegPos;
   }
 
   // ---- patterns ----

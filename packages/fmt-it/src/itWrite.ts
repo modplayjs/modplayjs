@@ -92,9 +92,8 @@ function packPattern(pat: Pattern, chn: number): Uint8Array {
       let mask = 0;
       const fields: number[] = [];
 
-      const noteChanged = e.note !== last[c]!.note;
-      const insChanged = e.ins !== last[c]!.ins;
-      if (noteChanged || insChanged) mask |= 1 | 2; // IT requires note+ins together when either present
+      if (e.note > 0 && e.note <= 120) mask |= 1;
+      if (e.ins > 0) mask |= 2;
       if (e.vol > 0) mask |= 4;
       if (e.fxt || e.fxp) mask |= 8;
 
@@ -103,7 +102,7 @@ function packPattern(pat: Pattern, chn: number): Uint8Array {
       // (the loader adds 1 back: 'b = b + 1').
       if (mask & 1) fields.push((e.note - 1) & 0x7f);
       if (mask & 2) fields.push(e.ins & 0xff);
-      if (mask & 4) fields.push(Math.min(64, e.vol));
+      if (mask & 4) fields.push(Math.min(64, e.vol - 1));
       if (mask & 8) {
         fields.push(e.fxt & 0xff);
         fields.push(e.fxp & 0xff);
@@ -199,8 +198,8 @@ const writeIt = (mod: ModuleData): Uint8Array => {
     const ins = mod.instruments[i]!;
     const sub0 = ins.sub[0];
     w.ascii('IMPI', 4);                       // 0x00: magic
-    w.ascii(ASCII(ins.name).slice(0, 12), 13);// 0x04: dos filename (12 + nul)
-    w.u8(0);                                  // 0x11: 0x00
+    w.ascii(ASCII(ins.name).slice(0, 12), 12);// 0x04: dos filename (12 bytes)
+    w.u8(0);                                  // 0x10: 0x00 terminator
     w.u8(sub0?.nna ?? 0);                     // 0x12: NNA
     w.u8(sub0?.dct ?? 0);                     // 0x13: DCT
     w.u8(sub0?.dca ?? 0);                     // 0x14: DCA
