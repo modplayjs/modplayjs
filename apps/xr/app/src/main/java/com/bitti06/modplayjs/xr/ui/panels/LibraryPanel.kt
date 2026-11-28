@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bitti06.modplayjs.xr.R
@@ -76,11 +78,17 @@ fun LibraryPanel() {
     var sort by remember { mutableStateOf(Sort.Name) }
     var query by remember { mutableStateOf("") }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
+    var sidebarOpen by remember { mutableStateOf(true) }
+    var expandedFolders by remember { mutableStateOf(setOf<String>()) }
     var favoritesVersion by remember { mutableIntStateOf(0) }
     val favorites = remember(version, favoritesVersion) { XrStore.favorites() }
 
-    val foldersList = remember(result.tracks) {
-        result.tracks.map { it.folder }.distinct().sorted()
+    val folderTree = remember(result.tracks) {
+        buildFolderTree(result.tracks)
+    }
+
+    val visibleFolderRows = remember(folderTree, expandedFolders, query) {
+        flattenFolderTree(folderTree, expandedFolders, query.trim())
     }
 
     val shown: List<TrackFile> =
@@ -88,8 +96,13 @@ fun LibraryPanel() {
             val filtered =
                 when (filter) {
                     Filter.All -> {
-                        if (selectedFolder != null) {
-                            result.tracks.filter { it.folder == selectedFolder }
+                        val sel = selectedFolder
+                        if (sel != null) {
+                            val prefix = "$sel/"
+                            result.tracks.filter {
+                                val f = normalizeFolderPath(it.folder)
+                                f == sel || f.startsWith(prefix)
+                            }
                         } else {
                             result.tracks
                         }
@@ -122,131 +135,166 @@ fun LibraryPanel() {
             modifier = Modifier.fillMaxWidth().weight(1f),
             horizontalArrangement = Arrangement.spacedBy(PanelTokens.GapSm),
         ) {
-            // Left Tree / Folder Navigation Sidebar
-            Column(
-                modifier = Modifier
-                    .width(180.dp)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(PanelTokens.Radius))
-                    .background(PanelTokens.SurfaceSunken)
-                    .padding(PanelTokens.GapSm),
-            ) {
+            // Left Tree / Folder Navigation Sidebar (collapsible, sticky top & bottom)
+            if (sidebarOpen) {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(PanelTokens.GapXs),
+                        .width(220.dp)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(PanelTokens.Radius))
+                        .background(PanelTokens.SurfaceSunken)
+                        .padding(PanelTokens.GapSm),
                 ) {
-                    Text(
-                        stringResource(R.string.xr_library_heading).uppercase(),
-                        fontSize = PanelTokens.Meta,
-                        fontWeight = FontWeight.Bold,
-                        color = PanelTokens.TextFaint,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                    )
+                    // Sticky top: All, Favorites, Recent (never scroll away)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(PanelTokens.GapXs),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                stringResource(R.string.xr_library_heading).uppercase(),
+                                fontSize = PanelTokens.Meta,
+                                fontWeight = FontWeight.Bold,
+                                color = PanelTokens.TextFaint,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                "◀",
+                                fontSize = PanelTokens.Meta,
+                                color = PanelTokens.TextDim,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .clickable { sidebarOpen = false }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
+                        }
 
-                    NavItem(
-                        label = stringResource(R.string.xr_filter_all),
-                        icon = "📁",
-                        count = result.tracks.size,
-                        selected = filter == Filter.All && selectedFolder == null,
-                        onClick = {
-                            filter = Filter.All
-                            selectedFolder = null
-                        },
-                    )
+                        NavItem(
+                            label = stringResource(R.string.xr_filter_all),
+                            icon = "📁",
+                            count = result.tracks.size,
+                            selected = filter == Filter.All && selectedFolder == null,
+                            onClick = {
+                                filter = Filter.All
+                                selectedFolder = null
+                            },
+                        )
 
-                    val favCount = remember(result.tracks, favorites) {
-                        result.tracks.count { it.uriString in favorites }
+                        val favCount = remember(result.tracks, favorites) {
+                            result.tracks.count { it.uriString in favorites }
+                        }
+                        val recentCount = remember(result.tracks, recentsVersion) {
+                            val trackUris = result.tracks.mapTo(HashSet(result.tracks.size)) { it.uriString }
+                            XrStore.recents().count { it in trackUris }
+                        }
+                        NavItem(
+                            label = stringResource(R.string.xr_filter_favorites),
+                            icon = "★",
+                            count = favCount,
+                            selected = filter == Filter.Favorites,
+                            onClick = {
+                                filter = Filter.Favorites
+                                selectedFolder = null
+                            },
+                        )
+
+                        NavItem(
+                            label = stringResource(R.string.xr_filter_recent),
+                            icon = "🕒",
+                            count = recentCount,
+                            selected = filter == Filter.Recent,
+                            onClick = {
+                                filter = Filter.Recent
+                                selectedFolder = null
+                            },
+                        )
                     }
-                    val recentCount = remember(result.tracks, recentsVersion) {
-                        val trackUris = result.tracks.mapTo(HashSet(result.tracks.size)) { it.uriString }
-                        XrStore.recents().count { it in trackUris }
-                    }
-                    val folderCounts = remember(result.tracks) {
-                        result.tracks.groupingBy { it.folder }.eachCount()
-                    }
-                    NavItem(
-                        label = stringResource(R.string.xr_filter_favorites),
-                        icon = "★",
-                        count = favCount,
-                        selected = filter == Filter.Favorites,
-                        onClick = {
-                            filter = Filter.Favorites
-                            selectedFolder = null
-                        },
-                    )
 
-                    NavItem(
-                        label = stringResource(R.string.xr_filter_recent),
-                        icon = "🕒",
-                        count = recentCount,
-                        selected = filter == Filter.Recent,
-                        onClick = {
-                            filter = Filter.Recent
-                            selectedFolder = null
-                        },
-                    )
-
-                    if (foldersList.isNotEmpty()) {
+                    // Divider + Folders header
+                    if (folderTree.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp)
+                                .height(1.dp)
+                                .background(PanelTokens.SurfaceRaised),
+                        )
                         Text(
-                            stringResource(R.string.xr_folders_heading).uppercase(),
+                            "${stringResource(R.string.xr_folders_heading).uppercase()} (${folderTree.totalFolders})",
                             fontSize = PanelTokens.Meta,
                             fontWeight = FontWeight.Bold,
                             color = PanelTokens.TextFaint,
-                            modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp),
+                            modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
                         )
 
-                        foldersList.forEach { folderName ->
-                            val trackCount = folderCounts[folderName] ?: 0
-                            NavItem(
-                                label = folderName,
-                                icon = "📂",
-                                count = trackCount,
-                                selected = filter == Filter.All && selectedFolder == folderName,
-                                onClick = {
-                                    filter = Filter.All
-                                    selectedFolder = folderName
-                                },
+                        // Virtualized collapsible folder tree
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            items(visibleFolderRows, key = { it.path }) { row ->
+                                val isExpanded = row.path in expandedFolders || query.isNotBlank()
+                                FolderTreeItem(
+                                    row = row,
+                                    expanded = isExpanded,
+                                    selected = filter == Filter.All && selectedFolder == row.path,
+                                    onToggleExpand = {
+                                        expandedFolders =
+                                            if (row.path in expandedFolders) {
+                                                expandedFolders - row.path
+                                            } else {
+                                                expandedFolders + row.path
+                                            }
+                                    },
+                                    onSelect = {
+                                        filter = Filter.All
+                                        selectedFolder = row.path
+                                    },
+                                )
+                            }
+                        }
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+
+                    // Sticky bottom: + Folder / + File
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(50))
+                                .background(PanelTokens.Accent)
+                                .clickable { XrStore.pickFolder() }
+                                .padding(vertical = PanelTokens.GapXs),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                stringResource(R.string.xr_add_folder_short),
+                                fontSize = PanelTokens.ChipText,
+                                color = PanelTokens.OnAccent,
                             )
                         }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(50))
-                            .background(PanelTokens.Accent)
-                            .clickable { XrStore.pickFolder() }
-                            .padding(vertical = PanelTokens.GapXs),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            stringResource(R.string.xr_add_folder_short),
-                            fontSize = PanelTokens.ChipText,
-                            color = PanelTokens.OnAccent,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(50))
-                            .background(PanelTokens.SurfaceRaised)
-                            .clickable { XrStore.pickFiles() }
-                            .padding(vertical = PanelTokens.GapXs),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            stringResource(R.string.xr_add_file_short),
-                            fontSize = PanelTokens.ChipText,
-                            color = PanelTokens.Text,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(50))
+                                .background(PanelTokens.SurfaceRaised)
+                                .clickable { XrStore.pickFiles() }
+                                .padding(vertical = PanelTokens.GapXs),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                stringResource(R.string.xr_add_file_short),
+                                fontSize = PanelTokens.ChipText,
+                                color = PanelTokens.Text,
+                            )
+                        }
                     }
                 }
             }
@@ -261,6 +309,9 @@ fun LibraryPanel() {
                     horizontalArrangement = Arrangement.spacedBy(PanelTokens.GapXs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (!sidebarOpen) {
+                        Chip("▶") { sidebarOpen = true }
+                    }
                     BasicTextField(
                         value = query,
                         onValueChange = { query = it },
@@ -299,6 +350,39 @@ fun LibraryPanel() {
                         },
                     ) {
                         if (!isScanning) XrStore.rescan()
+                    }
+                }
+
+                val activeFolder = selectedFolder
+                if (filter == Filter.All && activeFolder != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(PanelTokens.RadiusSmall))
+                            .background(PanelTokens.SurfaceSunken)
+                            .padding(horizontal = PanelTokens.Gap, vertical = PanelTokens.GapXs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(PanelTokens.GapSm),
+                    ) {
+                        Text(
+                            "📂 $activeFolder (${shown.size})",
+                            fontSize = PanelTokens.Meta,
+                            fontWeight = FontWeight.Bold,
+                            color = PanelTokens.Accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "×",
+                            fontSize = PanelTokens.Body,
+                            fontWeight = FontWeight.Bold,
+                            color = PanelTokens.TextDim,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .clickable { selectedFolder = null }
+                                .padding(horizontal = 6.dp, vertical = 1.dp),
+                        )
                     }
                 }
 
@@ -490,6 +574,147 @@ private fun TrackRow(
             fontSize = PanelTokens.Body,
             color = if (favorite) PanelTokens.Accent else PanelTokens.TextDim,
             modifier = Modifier.clickable(onClick = onFavorite).padding(horizontal = 2.dp),
+        )
+    }
+}
+
+private data class FolderNode(
+    val path: String,
+    val name: String,
+    val depth: Int,
+    var count: Int = 0,
+    val children: MutableMap<String, FolderNode> = linkedMapOf(),
+)
+
+private data class FolderTree(
+    val roots: List<FolderNode>,
+    val totalFolders: Int,
+) {
+    fun isNotEmpty(): Boolean = roots.isNotEmpty()
+}
+
+private data class FolderTreeRow(
+    val path: String,
+    val name: String,
+    val depth: Int,
+    val count: Int,
+    val hasChildren: Boolean,
+)
+
+private fun normalizeFolderPath(raw: String): String =
+    raw.replace('\\', '/').trim('/').ifBlank { "Root" }
+
+private fun buildFolderTree(tracks: List<TrackFile>): FolderTree {
+    val roots = linkedMapOf<String, FolderNode>()
+    var totalFolders = 0
+    for (track in tracks) {
+        val norm = normalizeFolderPath(track.folder)
+        val parts = norm.split('/').filter { it.isNotBlank() }
+        if (parts.isEmpty()) continue
+        var currentMap: MutableMap<String, FolderNode> = roots
+        var accPath = ""
+        for ((depth, part) in parts.withIndex()) {
+            accPath = if (accPath.isEmpty()) part else "$accPath/$part"
+            val node = currentMap.getOrPut(part) {
+                totalFolders++
+                FolderNode(path = accPath, name = part, depth = depth)
+            }
+            node.count++
+            currentMap = node.children
+        }
+    }
+    fun sortNodes(map: Map<String, FolderNode>): List<FolderNode> =
+        map.values.sortedBy { it.name.lowercase() }
+    return FolderTree(roots = sortNodes(roots), totalFolders = totalFolders)
+}
+
+private fun flattenFolderTree(
+    tree: FolderTree,
+    expanded: Set<String>,
+    query: String,
+): List<FolderTreeRow> {
+    val out = ArrayList<FolderTreeRow>()
+    val q = query.lowercase()
+
+    fun matchesSubtree(node: FolderNode): Boolean {
+        if (q.isEmpty() || node.name.lowercase().contains(q) || node.path.lowercase().contains(q)) {
+            return true
+        }
+        return node.children.values.any { matchesSubtree(it) }
+    }
+
+    fun walk(nodes: Collection<FolderNode>) {
+        val sorted = nodes.sortedBy { it.name.lowercase() }
+        for (node in sorted) {
+            if (!matchesSubtree(node)) continue
+            val hasChildren = node.children.isNotEmpty()
+            out += FolderTreeRow(
+                path = node.path,
+                name = node.name,
+                depth = node.depth,
+                count = node.count,
+                hasChildren = hasChildren,
+            )
+            if (hasChildren && (q.isNotEmpty() || node.path in expanded)) {
+                walk(node.children.values)
+            }
+        }
+    }
+
+    walk(tree.roots)
+    return out
+}
+
+@Composable
+private fun FolderTreeItem(
+    row: FolderTreeRow,
+    expanded: Boolean,
+    selected: Boolean,
+    onToggleExpand: () -> Unit,
+    onSelect: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(PanelTokens.RadiusSmall))
+            .background(if (selected) PanelTokens.SurfaceRaised else Color.Transparent)
+            .clickable(onClick = onSelect)
+            .padding(
+                start = (4 + row.depth * 12).dp,
+                end = 6.dp,
+                top = 5.dp,
+                bottom = 5.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (row.hasChildren) {
+            Text(
+                if (expanded) "▾" else "▸",
+                fontSize = PanelTokens.Meta,
+                color = PanelTokens.TextDim,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable(onClick = onToggleExpand)
+                    .padding(horizontal = 3.dp, vertical = 1.dp),
+            )
+        } else {
+            Text("📂", fontSize = PanelTokens.Meta)
+        }
+        Text(
+            row.name,
+            fontSize = PanelTokens.Body,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (selected) PanelTokens.Accent else PanelTokens.Text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            "${row.count}",
+            fontSize = PanelTokens.Mono,
+            fontFamily = FontFamily.Monospace,
+            color = PanelTokens.TextFaint,
         )
     }
 }

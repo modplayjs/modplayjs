@@ -88,8 +88,8 @@ val PANELS: List<PanelSpec> =
         PanelSpec(
             id = PanelId.LIBRARY,
             androidId = R.id.panel_library,
-            width = 1.4f,
-            height = 0.95f,
+            width = 1.75f,
+            height = 1.0f,
             pose = at(-1.75f, 1.60f, 1.75f),
         ) { LibraryPanel() },
         PanelSpec(
