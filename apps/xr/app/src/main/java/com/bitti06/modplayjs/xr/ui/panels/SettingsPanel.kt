@@ -214,11 +214,44 @@ fun SettingsPanel() {
                                 ) { step ->
                                     XrStore.setSpatialWet(state.reverbWet + if (step > 0) 5 else -5)
                                 }
-                                StepperRow(
+                                var manualSpread by remember {
+                                    mutableStateOf(state.sourceSpread.toInt() !in setOf(0, 30, 60))
+                                }
+                                val spreadPreset =
+                                    if (manualSpread) {
+                                        "manual"
+                                    } else {
+                                        when (state.sourceSpread.toInt()) {
+                                            0 -> "0"
+                                            30 -> "30"
+                                            60 -> "60"
+                                            else -> "manual"
+                                        }
+                                    }
+                                OptionRow(
                                     stringResource(R.string.xr_source_width),
-                                    "${state.sourceSpread.toInt()}°",
-                                ) { step ->
-                                    XrStore.setSpatialSpread(state.sourceSpread + if (step > 0) 5f else -5f)
+                                    listOf(
+                                        Option("0°", "0"),
+                                        Option("30°", "30"),
+                                        Option("60°", "60"),
+                                        Option("Manual", "manual"),
+                                    ),
+                                    spreadPreset,
+                                ) { sel ->
+                                    if (sel == "manual") {
+                                        manualSpread = true
+                                    } else {
+                                        manualSpread = false
+                                        XrStore.setSpatialSpread(sel.toFloat())
+                                    }
+                                }
+                                if (spreadPreset == "manual") {
+                                    StepperRow(
+                                        "",
+                                        "${state.sourceSpread.toInt()}°",
+                                    ) { step ->
+                                        XrStore.setSpatialSpread(state.sourceSpread + if (step > 0) 2f else -2f)
+                                    }
                                 }
                                 ToggleRow(stringResource(R.string.xr_free_layout), state.freeLayout) {
                                     XrStore.setFreeLayout(!state.freeLayout)
