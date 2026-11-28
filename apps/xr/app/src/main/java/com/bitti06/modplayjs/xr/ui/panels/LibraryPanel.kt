@@ -101,11 +101,15 @@ fun LibraryPanel() {
                     }
                 }.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }
 
-            when (sort) {
-                Sort.Name -> filtered.sortedBy { it.title.lowercase() }
-                Sort.Format -> filtered.sortedWith(compareBy({ it.format }, { it.title.lowercase() }))
-                Sort.Size -> filtered.sortedByDescending { it.size }
-                Sort.Folder -> filtered.sortedWith(compareBy({ it.folder }, { it.title.lowercase() }))
+            if (filter == Filter.Recent) {
+                filtered
+            } else {
+                when (sort) {
+                    Sort.Name -> filtered.sortedBy { it.title.lowercase() }
+                    Sort.Format -> filtered.sortedWith(compareBy({ it.format }, { it.title.lowercase() }))
+                    Sort.Size -> filtered.sortedByDescending { it.size }
+                    Sort.Folder -> filtered.sortedWith(compareBy({ it.folder }, { it.title.lowercase() }))
+                }
             }
         }
 
@@ -357,8 +361,9 @@ fun LibraryPanel() {
                                 // nothing else, so "next" stays inside them
                                 // instead of walking the track's folder.
                                 onPlay = {
-                                    val index = shown.indexOfFirst { it.uriString == track.uriString }
-                                    XrStore.playAt(shown, index.coerceAtLeast(0))
+                                    val snapshot = shown.toList()
+                                    val index = snapshot.indexOfFirst { it.uriString == track.uriString }
+                                    XrStore.playAt(snapshot, index.coerceAtLeast(0))
                                 },
                                 onIgnore = { XrStore.ignore(track.uri) },
                                 onFavorite = {
