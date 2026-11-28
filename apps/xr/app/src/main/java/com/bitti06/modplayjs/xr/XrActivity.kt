@@ -228,7 +228,7 @@ class XrActivity : AppSystemActivity(), XrHost {
                         }
                         .onError { err ->
                             resolved = true
-                            Log.e(TAG, "entitlement check failed: ${err.message}")
+                            Log.e(TAG, "entitlement check failed: $err")
                             runOnUiThread { finish() }
                         }
                 }
