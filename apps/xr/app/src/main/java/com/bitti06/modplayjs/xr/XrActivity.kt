@@ -137,6 +137,15 @@ class XrActivity : AppSystemActivity(), XrHost {
                     // dimensions/handle from the real panel.
                     entity.setComponent(IsdkPanelDimensions(Vector2(spec.width, spec.height)))
                     entity.setComponent(IsdkPanelGrabHandle())
+                    if (spec.id == PanelId.PATTERN) {
+                        entity.setComponent(
+                            com.meta.spatial.isdk.IsdkPanelResize(
+                                enabled = true,
+                                minDimensions = Vector2(0.8f, 0.5f),
+                                maxDimensions = Vector2(3.2f, 2.0f),
+                            ),
+                        )
+                    }
                     entity.setComponent(IsdkGrabbable(enabled = placement.free))
                     ComposeView(ctx).apply {
                         setBackgroundColor(android.graphics.Color.TRANSPARENT)

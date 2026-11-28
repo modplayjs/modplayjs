@@ -108,23 +108,15 @@ fun PatternPanel() {
     val palette = patternPalette(viewSettings.patternColors)
     val cellSpacing = rememberCellSpacing()
 
-    // Follow the playhead three rows down from the top edge instead of pinned
-    // to it, and only scroll when the row left the window: collecting the flow
-    // in a single long-lived effect avoids cancelling and restarting coroutines
-    // on every rapid row tick at high BPM.
+    // Classic tracker scroll: keep the active row centered in the viewport
+    // (contentPadding = half viewport height) so the pattern scrolls smoothly
+    // under a fixed center highlight bar instead of chasing a moving bar.
     LaunchedEffect(pattern.pattern, pattern.rows, viewSettings.follow) {
         if (!viewSettings.follow || pattern.rows <= 0) return@LaunchedEffect
         XrStore.playhead.collect { ph ->
             val row = ph.row
             if (row !in 0 until pattern.rows) return@collect
-            val visible = listState.layoutInfo.visibleItemsInfo
-            if (visible.isEmpty()) return@collect
-            val first = visible.first().index
-            val last = visible.last().index
-            if (row < first || row > last - 2) {
-                val target = (row - 3).coerceIn(0, (pattern.rows - 1).coerceAtLeast(0))
-                listState.scrollToItem(target)
-            }
+            listState.scrollToItem(row, 0)
         }
     }
 
@@ -158,17 +150,32 @@ fun PatternPanel() {
                     line = palette.line,
                     cellSpacing = cellSpacing,
                 )
-                LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
-                    items(count = pattern.rows, key = { row -> row }) { row ->
-                        PatternRow(
-                            row = row,
-                            cells = pattern.cells,
-                            channels = pattern.channels,
-                            active = row == playhead.row,
-                            palette = palette,
-                            stripDots = viewSettings.stripDots,
-                            cellSpacing = cellSpacing,
-                        )
+                androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                    val centerPad = ((maxHeight - ROW_HEIGHT) / 2).coerceAtLeast(0.dp)
+                    // Fixed center playhead bar behind the scrolling pattern rows
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth()
+                            .height(ROW_HEIGHT)
+                            .background(PanelTokens.Highlight),
+                    )
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = centerPad),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        items(count = pattern.rows, key = { row -> row }) { row ->
+                            PatternRow(
+                                row = row,
+                                cells = pattern.cells,
+                                channels = pattern.channels,
+                                active = row == playhead.row,
+                                palette = palette,
+                                stripDots = viewSettings.stripDots,
+                                cellSpacing = cellSpacing,
+                            )
+                        }
                     }
                 }
             }
@@ -245,7 +252,6 @@ private fun PatternRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(ROW_HEIGHT)
-            .background(if (active) PanelTokens.Highlight else Color.Transparent)
             .channelGrid(channels, palette.line),
         verticalAlignment = Alignment.CenterVertically,
     ) {
