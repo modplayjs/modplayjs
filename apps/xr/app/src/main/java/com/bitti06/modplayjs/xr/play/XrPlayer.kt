@@ -2076,7 +2076,7 @@ class XrPlayer(
                 )
                 labelComponents += Scale(Vector3(MARKER_LABEL_SCALE, MARKER_LABEL_SCALE, MARKER_LABEL_SCALE))
                 labelComponents += Material().apply {
-                    baseColor = colors[i]
+                    baseColor = MARKER_SILENT_COLOR
                     unlit = true
                 }
                 labelComponents += Visible(true)
@@ -2273,6 +2273,10 @@ class XrPlayer(
                     markerActive[i] = active
                     val c = if (active) markerColors.getOrElse(i) { MARKER_SILENT_COLOR } else MARKER_SILENT_COLOR
                     markers[i].setComponent(Material().apply {
+                        baseColor = c
+                        unlit = true
+                    })
+                    markerLabels.getOrNull(i)?.setComponent(Material().apply {
                         baseColor = c
                         unlit = true
                     })
