@@ -78,7 +78,8 @@ export function parseMPEGFrame(data: Uint8Array, off = 0): MpegFrameInfo | null 
   // LAME/Xing info frame detection (MPEGFrame.cpp:120-140)
   let isLAME = false;
   if (layer === 2 /* Layer 3 */) {
-    const sideInfo = SIDE_INFO_SIZE[mpegId]![mpegId === 0 ? 1 : 0]!;
+    const isMono = ((data[off + 3]! >> 6) & 3) === 3;
+    const sideInfo = SIDE_INFO_SIZE[mpegId]![isMono ? 0 : 1]!;
     const magicOff = off + 4 + sideInfo;
     if (magicOff + 4 <= data.length) {
       const magic = String.fromCharCode(data[magicOff]!, data[magicOff + 1]!, data[magicOff + 2]!, data[magicOff + 3]!);

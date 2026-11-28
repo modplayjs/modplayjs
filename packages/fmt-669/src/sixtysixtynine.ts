@@ -116,7 +116,7 @@ export function c669Load(bytes: Uint8Array, ctx: LoadCtx): ModuleData {
   const nos = u8(); // number of samples (0-64)
   const nop = u8(); // number of patterns (0-128)
   if (nos > 64 || nop > 128) throw new ParseError('669: bad sample/pattern count');
-  const loop = u8(); void loop; // loop order number
+  const loop = u8(); // loop order number
   const order = raw(128);
   const speed = raw(128);
   const pbrkTable = raw(128);
@@ -274,7 +274,7 @@ export function c669Load(bytes: Uint8Array, ctx: LoadCtx): ModuleData {
     pat,
     ins,
     len,
-    restart: 0,
+    restart: loop < len ? loop : 0,
     xxo,
     channels: chan,
     patterns,

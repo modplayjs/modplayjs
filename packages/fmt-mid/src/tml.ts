@@ -319,7 +319,7 @@ export function tml_load_stream(
   if (midi_header[12]! & 0x80) return messages.length ? messages[0]! : null; // TML_ERROR("File uses unsupported SMPTE timing")
   num_tracks = (midi_header[10]! << 8) | midi_header[11]!;
   division = (midi_header[12]! << 8) | midi_header[13]!; //division is ticks per beat (quarter-note)
-  if (num_tracks <= 0 && division <= 0) return messages.length ? messages[0]! : null;
+  if (num_tracks <= 0 || division <= 0) return messages.length ? messages[0]! : null;
 
   // Allocate temporary tracks array for parsing
   const tracks: TmlTrack[] = [];
@@ -331,18 +331,25 @@ export function tml_load_stream(
     const t = tracks[ti]!;
     const track_header = new Uint8Array(8);
     if (read(track_header, 8) !== 8) break; // TML_WARN("Unexpected end of file")
+    // Get size of chunk data
+    const track_length =
+      (track_header[7]! | (track_header[6]! << 8) | (track_header[5]! << 16) | (track_header[4]! << 24)) >>> 0;
+    if (track_length > 0x7fffffff) break; // TML_WARN("Invalid chunk length")
     if (
       track_header[0] !== 0x4d /* M */ ||
       track_header[1] !== 0x54 /* T */ ||
       track_header[2] !== 0x72 /* r */ ||
       track_header[3] !== 0x6b /* k */
-    )
-      break; // TML_WARN("Invalid MTrk header")
+    ) {
+      // SMF 1.0: skip unknown chunk types by their declared length
+      if (trackbufsize < track_length) {
+        trackbuf = new Uint8Array((trackbufsize = track_length));
+      }
+      if (read(trackbuf!, track_length) !== track_length) break;
+      ti--;
+      continue;
+    }
 
-    // Get size of track data and read into buffer (allocate bigger buffer if needed)
-    const track_length =
-      track_header[7]! | (track_header[6]! << 8) | (track_header[5]! << 16) | (track_header[4]! << 24);
-    if (track_length < 0) break; // TML_WARN("Invalid MTrk header")
     if (trackbufsize < track_length) {
       trackbuf = new Uint8Array((trackbufsize = track_length));
     }

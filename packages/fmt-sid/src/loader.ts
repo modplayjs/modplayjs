@@ -30,8 +30,10 @@ export function cRSID_decodeSIDheader(filedata: Uint8Array): CRSIDheader {
   const be16 = (o: number) => (filedata[o]! << 8) | filedata[o + 1]!;
   const magic =
     String.fromCharCode(filedata[0]!, filedata[1]!, filedata[2]!, filedata[3]!);
-  const version = filedata[5]!;
-  const headerSize = filedata[7]!;
+  const version = be16(4);
+  const headerSize = be16(6);
+  const hasV2 = version >= 2 && filedata.length >= 0x7c;
+  const hasV4Ext = version >= 4 && filedata.length >= 0x80;
   return {
     MagicString: magic,
     Version: version,
@@ -40,24 +42,24 @@ export function cRSID_decodeSIDheader(filedata: Uint8Array): CRSIDheader {
     InitAddress: be16(10), // if 0 it's taken from load-address (but should be set)
     PlayAddress: be16(12), // if 0 play-routine-call is set by the initializer
     SubtuneAmount: be16(14), // 1..256
-    DefaultSubtune: filedata[17]!, // 1..256 (optional, defaults to 1)
+    DefaultSubtune: be16(16), // 1..256 (optional, defaults to 1)
     SubtuneTimeSources:
       ((filedata[0x12]! << 24) | (filedata[0x13]! << 16) | (filedata[0x14]! << 8) | filedata[0x15]!) >>> 0,
     Title: latin1(filedata, 0x16, 32),
     Author: latin1(filedata, 0x36, 32),
     ReleaseInfo: latin1(filedata, 0x56, 32),
-    ModelFormatStandardH: filedata[0x76]!,
-    ModelFormatStandard: filedata[0x77]!,
-    RelocStartPage: filedata[0x78]!,
-    RelocFreePages: filedata[0x79]!,
-    SID2baseAddress: filedata[0x7a]!,
-    SID3baseAddress: filedata[0x7b]!,
-    SID2flagsH: filedata[0x7a]!,
-    SID2flagsL: filedata[0x7b]!,
-    SID3flagsH: filedata[0x7c]!,
-    SID3flagsL: filedata[0x7d]!,
-    SID4baseAddress: filedata[0x7e]!,
-    SID4flagsL: filedata[0x7f]!,
+    ModelFormatStandardH: hasV2 ? filedata[0x76]! : 0,
+    ModelFormatStandard: hasV2 ? filedata[0x77]! : 0,
+    RelocStartPage: hasV2 ? filedata[0x78]! : 0,
+    RelocFreePages: hasV2 ? filedata[0x79]! : 0,
+    SID2baseAddress: hasV2 ? filedata[0x7a]! : 0,
+    SID3baseAddress: hasV2 ? filedata[0x7b]! : 0,
+    SID2flagsH: hasV2 ? filedata[0x7a]! : 0,
+    SID2flagsL: hasV2 ? filedata[0x7b]! : 0,
+    SID3flagsH: hasV4Ext ? filedata[0x7c]! : 0,
+    SID3flagsL: hasV4Ext ? filedata[0x7d]! : 0,
+    SID4baseAddress: hasV4Ext ? filedata[0x7e]! : 0,
+    SID4flagsL: hasV4Ext ? filedata[0x7f]! : 0,
   };
 }
 
@@ -211,8 +213,8 @@ export function cRSID_initSIDtune(SIDheader: CRSIDheader, subtune: number): void
   cRSID_initC64(C64); // cRSID_writeMemC64(C64,0xD418,0xF); //set C64 hardware and init (reset) it
   // cRSID.Paused = 0;
 
-  // determine init-address:
-  cRSID.InitAddress = SIDheader.InitAddress; // get info from BASIC-startupcode for some tunes
+  // determine init-address (PSID spec: initAddress == 0 defaults to loadAddress):
+  cRSID.InitAddress = SIDheader.InitAddress || (!cRSID.RealSIDmode ? cRSID.LoadAddress : 0);
   if (C64.RAMbank[1] === 0x37) {
     // are there SIDs with routine under IO area? some PSIDs don't set bank-registers themselves
     if (

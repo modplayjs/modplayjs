@@ -1210,11 +1210,13 @@ export function mo3Load(bytes: Uint8Array, ctx: LoadCtx): ModuleData {
   // map values are 0-based SAMPLE ids; subs are built per distinct sample
   // and map[note] rewritten to the SUB index (libxmp xxi.map[k].ins
   // semantics — getSubinstrument(mod, ins, map[k])).
-  if (isXm) {
+  if (isXm || mod.instruments.length > 0) {
+    const noteStart = isXm ? 12 : 0;
+    const noteEnd = isXm ? 108 : 120;
     for (const ins of mod.instruments) {
       if (ins.sub.length !== 0) continue;
       const used = new Set<number>();
-      for (let k = 12; k < 108; k++) {
+      for (let k = noteStart; k < noteEnd; k++) {
         const sid = ins.map[k]!;
         if (sid !== 0xff && sid !== 0) used.add(sid);
       }
@@ -1242,7 +1244,7 @@ export function mo3Load(bytes: Uint8Array, ctx: LoadCtx): ModuleData {
           sid: 0, rvv: 0, nna: 0, dct: 0, dca: 0, ifc: 0, ifr: 0,
         });
       } else {
-        for (let k = 12; k < 108; k++) {
+        for (let k = noteStart; k < noteEnd; k++) {
           const sid = ins.map[k]!;
           ins.map[k] = subIndexBySid.get(sid) ?? 0xff;
         }

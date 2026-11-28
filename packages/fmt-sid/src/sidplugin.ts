@@ -34,11 +34,13 @@ const SID_STUB_CHANNELS = 1;
 const SID_STUB_ROWS = 64;
 
 export function cRSID_sidTest(bytes: Uint8Array): boolean {
-  // host/file.c cRSID_processSIDfileData magic check (P/R + "SID"), plus the
-  // v1 header-size gate (files shorter than 0x7C cannot be v2 headers).
-  if (bytes.length < 0x7c) return false;
+  // PSID v1 headers are 0x76 bytes; v2+ headers are 0x7C bytes.
+  if (bytes.length < 0x76) return false;
   if (bytes[0] !== 0x50 /* P */ && bytes[0] !== 0x52 /* R */) return false;
-  return bytes[1] === 0x53 /* S */ && bytes[2] === 0x49 /* I */ && bytes[3] === 0x44 /* D */;
+  if (bytes[1] !== 0x53 /* S */ || bytes[2] !== 0x49 /* I */ || bytes[3] !== 0x44 /* D */) return false;
+  const version = (bytes[4]! << 8) | bytes[5]!;
+  if (version >= 2 && bytes.length < 0x7c) return false;
+  return true;
 }
 
 /** Header strings are latin1 (C char[] fields printed via %s). */
@@ -119,7 +121,7 @@ export function cRSID_sidLoad(bytes: Uint8Array, ctx: LoadCtx): ModuleData {
     rrate: 250,
     c4rate: 8363,
     compare_vblank: false,
-    tracker: `cRSID (PSID v${header.Version})`,
+    tracker: `cRSID (${header.MagicString} v${header.Version})`,
     endless: true, // SID tunes never end — playBuffer treats loop as infinite
   };
   return mod;

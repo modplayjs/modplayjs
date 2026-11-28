@@ -51,7 +51,7 @@ export function cRSID_createSIDchip(
 ): void {
   SID.ChipModel = model;
   SID.Channel = channel;
-  if (baseaddress >= 0xd400 && (baseaddress < 0xd800 || (0xde00 <= baseaddress && baseaddress <= 0xdfe0))) {
+  if ((baseaddress & 0x1f) === 0 && baseaddress >= 0xd400 && (baseaddress < 0xd800 || (0xde00 <= baseaddress && baseaddress <= 0xdfe0))) {
     // check valid address, avoid Color-RAM
     SID.BaseAddress = baseaddress;
     SID.BasePtr = baseaddress;
