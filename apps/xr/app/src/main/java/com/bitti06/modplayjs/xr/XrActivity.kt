@@ -3,6 +3,7 @@ package com.bitti06.modplayjs.xr
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -216,6 +217,15 @@ class XrActivity : AppSystemActivity(), XrHost {
 
         player.start()
         requestScenePermission()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Propagate locale/config changes to spatial ComposeView panels without
+        // recreating the Activity (recreating AppSystemActivity tears down HSR).
+        for (view in panelViews.values) {
+            view.dispatchConfigurationChanged(newConfig)
+        }
     }
 
     /** VRC.Quest.Security.1: verify Meta Horizon Store entitlement within 10 s. */
