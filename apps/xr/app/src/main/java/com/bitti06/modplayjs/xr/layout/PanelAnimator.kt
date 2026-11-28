@@ -19,8 +19,8 @@ class PanelAnimator : SystemBase() {
     private class Move(
         val from: Pose,
         val to: Pose,
-        val startedAt: Long,
-        val durationMs: Long,
+        val startedAtNs: Long,
+        val durationNs: Long,
     )
 
     private val moves = LinkedHashMap<Entity, Move>()
@@ -47,7 +47,7 @@ class PanelAnimator : SystemBase() {
             return
         }
         moves[entity] =
-            Move(from, target, System.currentTimeMillis(), durationMs)
+            Move(from, target, System.nanoTime(), durationMs * 1_000_000L)
     }
 
     /** Shortest rotation between two orientations, in degrees. */
@@ -76,11 +76,11 @@ class PanelAnimator : SystemBase() {
 
     override fun execute() {
         if (moves.isEmpty()) return
-        val now = System.currentTimeMillis()
+        val now = System.nanoTime()
         val iterator = moves.entries.iterator()
         while (iterator.hasNext()) {
             val (entity, move) = iterator.next()
-            val elapsed = (now - move.startedAt).toFloat() / move.durationMs
+            val elapsed = (now - move.startedAtNs).toFloat() / move.durationNs
             if (elapsed >= 1f) {
                 entity.setComponent(Transform(move.to))
                 iterator.remove()

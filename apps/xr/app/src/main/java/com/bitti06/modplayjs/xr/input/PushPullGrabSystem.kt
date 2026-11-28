@@ -5,6 +5,8 @@ import com.meta.spatial.core.Pose
 import com.meta.spatial.core.Quaternion
 import com.meta.spatial.core.SystemBase
 import com.meta.spatial.core.Vector3
+import com.meta.spatial.isdk.IsdkGrabState
+import com.meta.spatial.isdk.IsdkGrabbable
 import com.meta.spatial.runtime.ButtonBits
 import com.meta.spatial.toolkit.Controller
 import com.meta.spatial.toolkit.Grabbable
@@ -21,6 +23,7 @@ class PushPullGrabSystem(
 ) : SystemBase() {
 
     private var lastTimeNs = System.nanoTime()
+    private var bodySystem: PlayerBodyAttachmentSystem? = null
 
     // Caches initial grab distance and accumulated offset per entity to prevent feedback loops
     private val initialGrabDistances = mutableMapOf<Entity, Float>()
@@ -31,9 +34,11 @@ class PushPullGrabSystem(
         val deltaTime = ((now - lastTimeNs) / 1_000_000_000.0f).coerceIn(0.001f, 0.1f)
         lastTimeNs = now
 
-        val body = runCatching {
-            systemManager.tryFindSystem<PlayerBodyAttachmentSystem>()?.tryGetLocalPlayerAvatarBody()
-        }.getOrNull() ?: return
+        val sys = bodySystem ?: runCatching {
+            systemManager.tryFindSystem<PlayerBodyAttachmentSystem>()
+        }.getOrNull()?.also { bodySystem = it } ?: return
+
+        val body = runCatching { sys.tryGetLocalPlayerAvatarBody() }.getOrNull() ?: return
 
         var leftController: Controller? = null
         var rightController: Controller? = null
@@ -67,13 +72,25 @@ class PushPullGrabSystem(
             runCatching { body.recycle() }
         }
 
+        if (!pushUp && !pullDown && !pivotLeft && !pivotRight && initialGrabDistances.isEmpty()) {
+            return
+        }
+
         val targets = getTargets()
         val head = getHeadPose() ?: return
 
         for (entity in targets) {
-            val grabbable = runCatching { entity.tryGetComponent<Grabbable>() }.getOrNull()
-            val isGrabbed = grabbable?.isGrabbed == true
-            grabbable?.let { runCatching { it.recycle() } }
+            val isdkGrab = runCatching { entity.tryGetComponent<IsdkGrabbable>() }.getOrNull()
+            val isGrabbed = if (isdkGrab != null) {
+                val g = isdkGrab.grabState == IsdkGrabState.Grabbed
+                runCatching { isdkGrab.recycle() }
+                g
+            } else {
+                val grabbable = runCatching { entity.tryGetComponent<Grabbable>() }.getOrNull()
+                val g = grabbable?.isGrabbed == true
+                grabbable?.let { runCatching { it.recycle() } }
+                g
+            }
 
             if (isGrabbed) {
                 val transformComp = runCatching { entity.tryGetComponent<Transform>() }.getOrNull() ?: continue

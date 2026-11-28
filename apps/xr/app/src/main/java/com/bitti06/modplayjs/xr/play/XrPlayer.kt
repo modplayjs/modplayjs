@@ -1428,8 +1428,10 @@ class XrPlayer(
                 val dz = listenerPos.z - p.z
                 val yawDeg = Math.toDegrees(kotlin.math.atan2(dx.toDouble(), dz.toDouble())).toFloat()
                 markers[i].setComponent(Transform(Pose(p, Quaternion(0f, yawDeg, 0f))))
-                val labelPose = Pose(Vector3(p.x, p.y + MARKER_LABEL_OFFSET, p.z), Quaternion(0f, yawDeg, 0f))
-                markerLabels.getOrNull(i)?.setComponent(Transform(labelPose))
+                val labelPoint = Vector3(p.x, p.y + MARKER_LABEL_OFFSET, p.z)
+                if (i < labelPoints.size) labelPoints[i] = labelPoint
+                if (i < labelYaw.size) labelYaw[i] = Float.NaN
+                markerLabels.getOrNull(i)?.let { setLabelPose(it, labelPoint, i) }
             }
         }
     }
@@ -1782,9 +1784,11 @@ class XrPlayer(
         listenerPos = Vector3(x, y, z)
         headYaw = yaw
         headPitch = pitch
-        // The labels are NOT live billboards any more: they face the user
-        // position captured at the last recenter (see aimLabels), which is
-        // stable in the room and costs no per-tick component writes.
+        // Keep channel labels facing the listener's current position (yaw-only,
+        // dead-banded by LABEL_YAW_STEP so standing still writes zero Transforms).
+        labelAim = listenerPos
+        labelAimSet = true
+        if (markerLabels.isNotEmpty()) faceLabels()
         val targetY = y.coerceIn(0.2f, 2.4f)
 
         if (!ringAnchored) {

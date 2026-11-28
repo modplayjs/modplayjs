@@ -521,6 +521,7 @@ class XrActivity : AppSystemActivity(), XrHost {
                 mrukFeature.raycastRoom(room.anchor.uuid, origin, dir, MAX_WALL_DISTANCE, SurfaceType.PLANE_VOLUME)
             }.getOrNull()
             distances[i] = hit?.hitDistance ?: MAX_WALL_DISTANCE
+            if (hit == null) continue
             // Wall reflectors come from planes only: a volume hit is
             // furniture, modelled as box faces by collectVolumeFaces (a ray
             // crossing a table leg must not become an infinite wall plane).
@@ -531,7 +532,9 @@ class XrActivity : AppSystemActivity(), XrHost {
                 val p = wallHit.hitPosition
                 val n = wallHit.hitNormal
                 // kind 0 = wall: effectively infinite rectangle.
-                records.addAll(floatArrayOf(0f, p.x, p.y, p.z, n.x, n.y, n.z, 100f, 100f).asList())
+                records.add(0f); records.add(p.x); records.add(p.y); records.add(p.z)
+                records.add(n.x); records.add(n.y); records.add(n.z)
+                records.add(100f); records.add(100f)
             }
         }
         player.setWallDistances(distances)

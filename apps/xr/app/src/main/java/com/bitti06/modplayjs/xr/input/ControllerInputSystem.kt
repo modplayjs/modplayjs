@@ -31,15 +31,16 @@ class ControllerInputSystem(
 ) : SystemBase() {
 
     private var wasPressed = false
+    private var bodySystem: PlayerBodyAttachmentSystem? = null
 
     /** One log line per process. */
     private var reported = false
 
     override fun execute() {
-        val body =
-            runCatching {
-                systemManager.tryFindSystem<PlayerBodyAttachmentSystem>()?.tryGetLocalPlayerAvatarBody()
-            }.getOrNull()
+        val sys = bodySystem ?: runCatching {
+            systemManager.tryFindSystem<PlayerBodyAttachmentSystem>()
+        }.getOrNull()?.also { bodySystem = it }
+        val body = sys?.let { runCatching { it.tryGetLocalPlayerAvatarBody() }.getOrNull() }
         if (body == null) {
             wasPressed = false
             return
