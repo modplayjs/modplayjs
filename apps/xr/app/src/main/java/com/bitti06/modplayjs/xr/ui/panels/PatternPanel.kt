@@ -231,12 +231,11 @@ private fun PatternRow(
     stripDots: Boolean,
     cellSpacing: TextUnit,
 ) {
-    val rowAnnotated = remember(cells, row, channels, palette, stripDots) {
+    val rowAnnotated = remember(cells, row, channels, palette) {
         buildAnnotatedString {
             for (ch in 0 until channels) {
                 val raw = cells.getOrElse(row * channels + ch) { EMPTY_CELL }
-                val cell = if (stripDots) stripDotsFast(raw) else raw
-                appendCell(cell, palette)
+                appendCell(raw, palette)
             }
         }
     }
@@ -282,6 +281,10 @@ private data class PatternPalette(
     val insStyle: SpanStyle = SpanStyle(color = instrument),
     val volStyle: SpanStyle = SpanStyle(color = volume),
     val fxStyle: SpanStyle = SpanStyle(color = effect),
+    val noteDimStyle: SpanStyle = SpanStyle(color = note.copy(alpha = 0.45f)),
+    val insDimStyle: SpanStyle = SpanStyle(color = instrument.copy(alpha = 0.45f)),
+    val volDimStyle: SpanStyle = SpanStyle(color = volume.copy(alpha = 0.45f)),
+    val fxDimStyle: SpanStyle = SpanStyle(color = effect.copy(alpha = 0.45f)),
     val emptyStyle: SpanStyle = SpanStyle(color = empty),
 )
 
@@ -303,13 +306,13 @@ private fun AnnotatedString.Builder.appendCell(cell: String, palette: PatternPal
         withStyle(palette.emptyStyle) { append(cell.padEnd(CELL_CHARS)) }
         return
     }
-    field(cell, 0, 3, NOTE_EMPTY, palette.noteStyle, palette.emptyStyle)
+    field(cell, 0, 3, NOTE_EMPTY, palette.noteStyle, palette.noteDimStyle)
     append(' ')
-    field(cell, 4, 6, FIELD_EMPTY, palette.insStyle, palette.emptyStyle)
+    field(cell, 4, 6, FIELD_EMPTY, palette.insStyle, palette.insDimStyle)
     append(' ')
-    field(cell, 7, 9, FIELD_EMPTY, palette.volStyle, palette.emptyStyle)
+    field(cell, 7, 9, FIELD_EMPTY, palette.volStyle, palette.volDimStyle)
     append(' ')
-    field(cell, 10, 13, NOTE_EMPTY, palette.fxStyle, palette.emptyStyle)
+    field(cell, 10, 13, NOTE_EMPTY, palette.fxStyle, palette.fxDimStyle)
 }
 
 private fun AnnotatedString.Builder.field(

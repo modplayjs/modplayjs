@@ -250,8 +250,8 @@ configure<com.android.build.api.dsl.ApplicationExtension> {
         applicationId = "com.bitti06.modplayjs.xr"
         minSdk = 34
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.5.0"
+        versionCode = 3
+        versionName = "0.5.1"
 
         // Meta Horizon Store App ID for VRC.Quest.Security.1 entitlement check.
         // Pass -PmetaAppId=... or set META_APP_ID in the environment for Store builds.
