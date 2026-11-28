@@ -314,6 +314,8 @@ static int16_t* g_busPcm[SpatialBusMixer::kMaxBuses] = {};
 static int16_t* g_reverbPcm = nullptr;
 static float* g_busFloat = nullptr;
 static float* g_reverbFloat = nullptr;
+static std::vector<float> g_stemScratch;
+static std::vector<float> g_paramScratch;
 static int g_busCount = 0;
 static int g_busFrames = 0;
 
@@ -362,59 +364,73 @@ Java_com_bitti06_modplayjs_engine_V8Engine_nativeStartSpatialBuses(
 extern "C" JNIEXPORT void JNICALL
 Java_com_bitti06_modplayjs_engine_V8Engine_nativeSetSpatialBuses(
         JNIEnv* env, jobject, jfloatArray dirs) {
-    if (!g_busMixer || !dirs) return;
-    auto* p = static_cast<jfloat*>(env->GetPrimitiveArrayCritical(dirs, nullptr));
-    if (!p) return;
-    const jsize n = env->GetArrayLength(dirs) / 3;
-    g_busMixer->setBuses(p, n);
-    env->ReleasePrimitiveArrayCritical(dirs, p, JNI_ABORT);
+    if (!dirs) return;
+    const jsize len = env->GetArrayLength(dirs);
+    if (len < 3) return;
+    std::lock_guard<std::mutex> lock(g_busMutex);
+    if (!g_busMixer) return;
+    g_paramScratch.resize(size_t(len));
+    env->GetFloatArrayRegion(dirs, 0, len, g_paramScratch.data());
+    g_busMixer->setBuses(g_paramScratch.data(), len / 3);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_bitti06_modplayjs_engine_V8Engine_nativeSetSpatialSources(
         JNIEnv* env, jobject, jfloatArray params, jint count) {
-    if (!g_busMixer || !params) return;
-    auto* p = static_cast<jfloat*>(env->GetPrimitiveArrayCritical(params, nullptr));
-    if (!p) return;
-    g_busMixer->setSources(p, count);
-    env->ReleasePrimitiveArrayCritical(params, p, JNI_ABORT);
+    if (!params || count <= 0) return;
+    const jsize len = env->GetArrayLength(params);
+    if (len <= 0) return;
+    std::lock_guard<std::mutex> lock(g_busMutex);
+    if (!g_busMixer) return;
+    g_paramScratch.resize(size_t(len));
+    env->GetFloatArrayRegion(params, 0, len, g_paramScratch.data());
+    g_busMixer->setSources(g_paramScratch.data(), count);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_bitti06_modplayjs_engine_V8Engine_nativeSetSpatialReflections(
         JNIEnv* env, jobject, jfloatArray params, jint count) {
-    if (!g_busMixer || !params) return;
-    auto* p = static_cast<jfloat*>(env->GetPrimitiveArrayCritical(params, nullptr));
-    if (!p) return;
-    g_busMixer->setReflections(p, count);
-    env->ReleasePrimitiveArrayCritical(params, p, JNI_ABORT);
+    if (!params || count <= 0) return;
+    const jsize len = env->GetArrayLength(params);
+    if (len <= 0) return;
+    std::lock_guard<std::mutex> lock(g_busMutex);
+    if (!g_busMixer) return;
+    g_paramScratch.resize(size_t(len));
+    env->GetFloatArrayRegion(params, 0, len, g_paramScratch.data());
+    g_busMixer->setReflections(g_paramScratch.data(), count);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_bitti06_modplayjs_engine_V8Engine_nativeSetSpatialRoom(
         JNIEnv*, jobject, jfloat width, jfloat depth, jfloat height, jfloat absorption) {
+    std::lock_guard<std::mutex> lock(g_busMutex);
     if (g_busMixer) g_busMixer->setRoom(width, depth, height, absorption);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_bitti06_modplayjs_engine_V8Engine_nativeSetSpatialWet(JNIEnv*, jobject, jint percent) {
+    std::lock_guard<std::mutex> lock(g_busMutex);
     if (g_busMixer) g_busMixer->setWet(percent);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_bitti06_modplayjs_engine_V8Engine_nativeSetSpatialOcclusionMode(JNIEnv*, jobject, jint mode) {
+    std::lock_guard<std::mutex> lock(g_busMutex);
     if (g_busMixer) g_busMixer->setOcclusionMode(mode);
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_bitti06_modplayjs_engine_V8Engine_nativeMixSpatial(
         JNIEnv* env, jobject, jfloatArray stems, jint sources, jint frames) {
-    if (!g_busMixer || !g_busFloat || frames <= 0 || frames > g_busFrames) return -1;
+    std::lock_guard<std::mutex> lock(g_busMutex);
+    if (!g_busMixer || !g_busFloat || !stems || frames <= 0 || frames > g_busFrames || sources <= 0) return -1;
 
-    auto* s = static_cast<jfloat*>(env->GetPrimitiveArrayCritical(stems, nullptr));
-    if (!s) return -1;
-    g_busMixer->mix(s, sources, frames, g_busFloat);
-    env->ReleasePrimitiveArrayCritical(stems, s, JNI_ABORT);
+    const jsize needed = std::min(int(sources), SpatialBusMixer::kMaxSources) * frames;
+    if (env->GetArrayLength(stems) < needed) return -1;
+    if (int(g_stemScratch.size()) < needed) g_stemScratch.resize(size_t(needed));
+    env->GetFloatArrayRegion(stems, 0, needed, g_stemScratch.data());
+
+    g_busMixer->mix(g_stemScratch.data(), sources, frames, g_busFloat);
 
     for (int b = 0; b < g_busCount; ++b) {
         SpatialBusMixer::toPcm16(g_busFloat + size_t(b) * size_t(frames), g_busPcm[b], frames,

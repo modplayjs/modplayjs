@@ -143,6 +143,7 @@ v8::MaybeLocal<v8::Module> ModuleLoader::loadPath(const std::string& path) {
     }
 
     modules_.emplace(path, v8::Global<v8::Module>(isolate_, module));
+    sources_.erase(path); // free raw JS source once compiled
     LOGI("module compiled: %s (%zu bytes)", path.c_str(), source.size());
     return scope.Escape(module);
 }

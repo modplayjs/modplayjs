@@ -175,7 +175,7 @@ private:
         Allpass allpasses[2];
 
         float process(float x);
-        void configure(int sampleRate, float rt60, int offset);
+        void configure(int sampleRate, float rt60, int offset, bool allocBuffers);
     };
 
     // ------------------------------------------------------------- helpers
@@ -190,7 +190,7 @@ private:
     void rebuildPans2D(int source, float azimuthDeg, float spreadDeg);
     void rebuildPans3D(int source, float azimuthDeg, float elevationDeg, float spreadDeg);
     void updateReverbDirections();
-    void rebuildReverb();
+    void rebuildReverb(bool allocBuffers);
 
     // --------------------------------------------------------------- state
 
@@ -206,12 +206,12 @@ private:
     std::vector<float> scratchLow_;
     std::vector<float> scratchHigh_;
 
-    // Reverb.
+    // Reverb (pre-allocated in configure() — zero allocs on room updates).
     std::vector<float> preDelay_[4];
     int preDelayIdx_ = 0;
     int preDelaySamples_ = 0;
     ReverbChannel reverb_[4];
-    std::vector<float> reverbIn_[4];
+    std::vector<float> reverbIn_[4]; // [W, Y, Z, X] scratch per block for contiguous gather
     float busDirX_[kMaxBuses] = {};
     float busDirY_[kMaxBuses] = {};
     float busDirZ_[kMaxBuses] = {};

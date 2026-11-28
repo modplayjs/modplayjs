@@ -74,7 +74,24 @@ inline float softClip(float x) {
 
 void SpatialBusMixer::toPcm16(const float* src, int16_t* dst, int n, float headroom) {
     if (!dst) return;
-    for (int i = 0; i < n; ++i) {
+    int i = 0;
+#if defined(__ARM_NEON)
+    const float32x4_t vHead = vdupq_n_f32(headroom);
+    const float32x4_t vLo = vdupq_n_f32(-1.2f);
+    const float32x4_t vHi = vdupq_n_f32(1.2f);
+    const float32x4_t vThird = vdupq_n_f32(1.f / 3.f);
+    const float32x4_t vScale = vdupq_n_f32(32767.f);
+    for (; i + 4 <= n; i += 4) {
+        float32x4_t x = vmulq_f32(vld1q_f32(src + i), vHead);
+        x = vminq_f32(vmaxq_f32(x, vLo), vHi);
+        const float32x4_t x2 = vmulq_f32(x, x);
+        const float32x4_t x3 = vmulq_f32(x2, x);
+        const float32x4_t v = vmlsq_f32(x, x3, vThird);
+        const int32x4_t q = vcvtnq_s32_f32(vmulq_f32(v, vScale));
+        vst1_s16(dst + i, vqmovn_s32(q));
+    }
+#endif
+    for (; i < n; ++i) {
         const float v = softClip(src[i] * headroom);
         const long q = std::lrintf(v * 32767.f);
         dst[i] = int16_t(q < -32768 ? -32768 : (q > 32767 ? 32767 : q));
@@ -83,26 +100,30 @@ void SpatialBusMixer::toPcm16(const float* src, int16_t* dst, int n, float headr
 
 // ---------------------------------------------------------------- reverb
 
-void SpatialBusMixer::ReverbChannel::configure(int sampleRate, float rt60, int offset) {
+void SpatialBusMixer::ReverbChannel::configure(int sampleRate, float rt60, int offset, bool allocBuffers) {
     // Freeverb's prime delay lengths, rescaled to the running sample rate.
     static const int kComb[4] = {1116, 1188, 1277, 1356};
     static const int kAllpass[2] = {556, 441};
     const float scale = float(sampleRate) / 44100.f;
 
     for (int i = 0; i < 4; ++i) {
-        const int len = int(float(kComb[i]) * scale) + offset;
-        combs[i].buf.assign(size_t(std::max(len, 8)), 0.f);
-        combs[i].idx = 0;
-        combs[i].store = 0.f;
+        const int len = std::max(int(float(kComb[i]) * scale) + offset, 8);
+        if (allocBuffers || int(combs[i].buf.size()) != len) {
+            combs[i].buf.assign(size_t(len), 0.f);
+            combs[i].idx = 0;
+            combs[i].store = 0.f;
+        }
         // Sabine: g = 10^(-3 * delaySeconds / rt60).
         const float delaySec = float(len) / float(sampleRate);
         combs[i].g = std::pow(10.f, -3.f * delaySec / std::max(rt60, 0.05f));
         combs[i].damp = 0.30f;   // the high band decays faster than the low one
     }
-    for (int i = 0; i < 2; ++i) {
-        const int len = int(float(kAllpass[i]) * scale) + offset;
-        allpasses[i].buf.assign(size_t(std::max(len, 8)), 0.f);
-        allpasses[i].idx = 0;
+    if (allocBuffers) {
+        for (int i = 0; i < 2; ++i) {
+            const int len = std::max(int(float(kAllpass[i]) * scale) + offset, 8);
+            allpasses[i].buf.assign(size_t(len), 0.f);
+            allpasses[i].idx = 0;
+        }
     }
 }
 
@@ -152,7 +173,7 @@ void SpatialBusMixer::configure(int sampleRate, int frames, int buses) {
     dome_ = false;
     updateReverbDirections();
 
-    rebuildReverb();
+    rebuildReverb(true);
 }
 
 void SpatialBusMixer::setRoom(float width, float depth, float height, float absorption) {
@@ -160,7 +181,7 @@ void SpatialBusMixer::setRoom(float width, float depth, float height, float abso
     roomDepth_ = std::max(depth, 0.5f);
     roomHeight_ = std::max(height, 0.5f);
     absorption_ = clampf(absorption, 0.05f, 0.9f);
-    rebuildReverb();
+    rebuildReverb(false);
 }
 
 void SpatialBusMixer::setWet(int percent) {
@@ -192,7 +213,7 @@ void SpatialBusMixer::setBuses(const float* xyz, int count) {
     updateReverbDirections();
 }
 
-void SpatialBusMixer::rebuildReverb() {
+void SpatialBusMixer::rebuildReverb(bool allocBuffers) {
     const float v = roomWidth_ * roomDepth_ * roomHeight_;
     const float s = 2.f * (roomWidth_ * roomDepth_ + roomWidth_ * roomHeight_ +
                            roomDepth_ * roomHeight_);
@@ -200,15 +221,18 @@ void SpatialBusMixer::rebuildReverb() {
 
     // One mean free path of pre-delay keeps the direct sound and the tail apart.
     const float mfp = 4.f * v / std::max(s, 0.1f);
-    preDelaySamples_ = std::clamp(int(mfp / 343.f * float(sampleRate_)), 0, sampleRate_ / 10);
+    const int maxPreDelay = sampleRate_ / 10;
+    preDelaySamples_ = std::clamp(int(mfp / 343.f * float(sampleRate_)), 0, maxPreDelay);
 
     for (int c = 0; c < 4; ++c) {
-        preDelay_[c].assign(size_t(std::max(preDelaySamples_ + 1, 1)), 0.f);
+        if (allocBuffers) {
+            preDelay_[c].assign(size_t(maxPreDelay + 1), 0.f);
+            reverbIn_[c].assign(size_t(frames_), 0.f);
+        }
         // Different offsets decorrelate the four ambisonic channels.
-        reverb_[c].configure(sampleRate_, rt60, c * 37);
-        reverbIn_[c].assign(size_t(frames_), 0.f);
+        reverb_[c].configure(sampleRate_, rt60, c * 37, allocBuffers);
     }
-    preDelayIdx_ = 0;
+    if (allocBuffers) preDelayIdx_ = 0;
 }
 
 // ---------------------------------------------------------------- sources
@@ -426,19 +450,27 @@ void SpatialBusMixer::mix(const float* stems, int sources, int frames, float* bu
             float* low = scratchLow_.data();
             float* high = scratchHigh_.data();
 
+            const float prevHigh = rt.highGain;
+            const float prevLow = rt.lowGain;
             rt.highGain += (rt.tgtHigh - rt.highGain) * kGainSmooth;
             rt.lowGain += (rt.tgtLow - rt.lowGain) * kGainSmooth;
+            const float invN = 1.f / float(n);
+            const float dHigh = (rt.highGain - prevHigh) * invN;
+            const float dLow = (rt.lowGain - prevLow) * invN;
+            float gHigh = prevHigh;
+            float gLow = prevLow;
 
             for (int i = 0; i < n; ++i) {
+                gHigh += dHigh;
+                gLow += dLow;
                 const float x = src[i];
-                const float lo = rt.lowPass.process(x) * rt.lowGain;
+                const float lo = rt.lowPass.process(x) * gLow;
                 const float hi = rt.highPass.process(x);
                 rt.airState += rt.airCoef * (hi - rt.airState);
                 low[i] = lo;
-                high[i] = rt.airState * rt.highGain;
+                high[i] = rt.airState * gHigh;
+                lowSum_[size_t(i)] += lo;
             }
-
-            for (int i = 0; i < n; ++i) lowSum_[size_t(i)] += low[i];
 
             bool changed = rt.curN != rt.tgtN;
             if (!changed) {
@@ -486,31 +518,37 @@ void SpatialBusMixer::mix(const float* stems, int sources, int frames, float* bu
                 }
                 float* dBuf = rt.delayBuf.data();
                 const int dLen = int(rt.delayBuf.size());
-                const bool anyRefl = rt.rcurN > 0 || rt.rtgtN > 0;
+                const int baseIdx = rt.delayIdx;
                 for (int i = 0; i < n; ++i) {
-                    dBuf[size_t(rt.delayIdx)] = src[i];
-                    if (anyRefl) {
-                        const int frame = off + i;
-                        if (rchanged) {
-                            for (int t = 0; t < rt.rcurN; ++t) {
-                                const RTap& tap = rt.rcur[t];
-                                addReflTap(busOut, frames, frame, dBuf, dLen, rt.delayIdx,
-                                           tap.bus, tap.gain * (1.f - u), tap.delay * float(sampleRate_));
-                            }
-                            for (int t = 0; t < rt.rtgtN; ++t) {
-                                const RTap& tap = rt.rtgt[t];
-                                addReflTap(busOut, frames, frame, dBuf, dLen, rt.delayIdx,
-                                           tap.bus, tap.gain * u, tap.delay * float(sampleRate_));
-                            }
-                        } else {
-                            for (int t = 0; t < rt.rtgtN; ++t) {
-                                const RTap& tap = rt.rtgt[t];
-                                addReflTap(busOut, frames, frame, dBuf, dLen, rt.delayIdx,
-                                           tap.bus, tap.gain, tap.delay * float(sampleRate_));
-                            }
-                        }
+                    int w = baseIdx + i;
+                    if (w >= dLen) w -= dLen;
+                    dBuf[size_t(w)] = src[i];
+                }
+                rt.delayIdx = baseIdx + n;
+                if (rt.delayIdx >= dLen) rt.delayIdx -= dLen;
+
+                const float sr = float(sampleRate_);
+                auto runTap = [&](const RTap& tap, float tapGain) {
+                    const float delaySamples = tap.delay * sr;
+                    const int di = int(delaySamples);
+                    const float f = delaySamples - float(di);
+                    const float f0 = 1.f - f;
+                    float* dst = busOut + size_t(tap.bus) * size_t(frames) + off;
+                    int r0 = baseIdx - di;
+                    if (r0 < 0) r0 += dLen;
+                    int r1 = r0 - 1;
+                    if (r1 < 0) r1 += dLen;
+                    for (int i = 0; i < n; ++i) {
+                        dst[i] += (dBuf[size_t(r0)] * f0 + dBuf[size_t(r1)] * f) * tapGain;
+                        if (++r0 >= dLen) r0 = 0;
+                        if (++r1 >= dLen) r1 = 0;
                     }
-                    if (++rt.delayIdx >= dLen) rt.delayIdx = 0;
+                };
+                if (rchanged) {
+                    for (int t = 0; t < rt.rcurN; ++t) runTap(rt.rcur[t], rt.rcur[t].gain * (1.f - u));
+                    for (int t = 0; t < rt.rtgtN; ++t) runTap(rt.rtgt[t], rt.rtgt[t].gain * u);
+                } else {
+                    for (int t = 0; t < rt.rtgtN; ++t) runTap(rt.rtgt[t], rt.rtgt[t].gain);
                 }
             }
         }
@@ -534,39 +572,49 @@ void SpatialBusMixer::mix(const float* stems, int sources, int frames, float* bu
 
 void SpatialBusMixer::renderReverb(const float* busOut, int frames, float* out) {
     if (!out || frames <= 0) return;
-    if (wet_ <= 0.f || preDelay_[0].empty()) {
+    if (wet_ <= 0.f || preDelay_[0].empty() || int(reverbIn_[0].size()) < frames) {
         std::memset(out, 0, sizeof(float) * size_t(frames) * 4);
         return;
     }
 
-    const bool predelay = preDelaySamples_ > 0;
-    for (int i = 0; i < frames; ++i) {
-        float w = 0.f, y = 0.f, x = 0.f;
-        for (int b = 0; b < buses_; ++b) {
-            const float s = busOut[size_t(b) * size_t(frames) + i] * send_;
-            w += s * 0.70710678f;
-            y += s * busSin_[b];
-            x += s * busCos_[b];
-        }
-        // A little of the omni content into Z gives the tail some height; a
-        // purely horizontal ambisonic field sounds flat above and below.
-        const float z = w * 0.25f;
+    // Contiguous bus-outer / sample-inner AmbiX gather into reverbIn_[W,Y,Z,X].
+    for (int c = 0; c < 4; ++c) {
+        std::memset(reverbIn_[c].data(), 0, sizeof(float) * size_t(frames));
+    }
+    float* rW = reverbIn_[0].data();
+    float* rY = reverbIn_[1].data();
+    float* rZ = reverbIn_[2].data();
+    float* rX = reverbIn_[3].data();
 
-        const float in[4] = {w, y, z, x};
+    for (int b = 0; b < buses_; ++b) {
+        const float* bus = busOut + size_t(b) * size_t(frames);
+        const float gw = send_ * 0.70710678f;
+        const float gy = send_ * busSin_[b];
+        const float gz = send_ * (dome_ ? busDirY_[b] : 0.70710678f * 0.25f);
+        const float gx = send_ * busCos_[b];
+        mixOne(bus, rW, frames, gw);
+        mixOne(bus, rY, frames, gy);
+        mixOne(bus, rZ, frames, gz);
+        mixOne(bus, rX, frames, gx);
+    }
+
+    const bool predelay = preDelaySamples_ > 0;
+    const int pdLen = int(preDelay_[0].size());
+    for (int i = 0; i < frames; ++i) {
+        const float in[4] = {rW[i], rY[i], rZ[i], rX[i]};
         float delayed[4];
         for (int c = 0; c < 4; ++c) {
             auto& buf = preDelay_[c];
-            const size_t idx = size_t(preDelayIdx_);
-            buf[idx] = in[c];
+            buf[size_t(preDelayIdx_)] = in[c];
             if (!predelay) {
                 delayed[c] = in[c];
             } else {
                 int r = preDelayIdx_ - preDelaySamples_;
-                if (r < 0) r += int(buf.size());
+                if (r < 0) r += pdLen;
                 delayed[c] = buf[size_t(r)];
             }
         }
-        if (++preDelayIdx_ >= int(preDelay_[0].size())) preDelayIdx_ = 0;
+        if (++preDelayIdx_ >= pdLen) preDelayIdx_ = 0;
 
         out[size_t(i) * 4 + 0] = reverb_[0].process(delayed[0]) * wet_;
         out[size_t(i) * 4 + 1] = reverb_[1].process(delayed[1]) * wet_;
