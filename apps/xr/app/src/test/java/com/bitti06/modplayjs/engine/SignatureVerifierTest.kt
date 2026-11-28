@@ -143,7 +143,8 @@ class SignatureVerifierTest {
             dir = dir.parentFile
         }
         if (script == null) return
-        val catalogFile = File(script.parentFile.parentFile, "build/engine-catalog/catalog.json")
+        val rootDir = script.parentFile?.parentFile ?: return
+        val catalogFile = File(rootDir, "build/engine-catalog/catalog.json")
         if (!catalogFile.isFile) return
 
         val node =
