@@ -269,6 +269,8 @@ class XrPlayer(
     private val labelPoints = ArrayList<Vector3>()
     /** Last yaw written per label, radians; a still head writes nothing. */
     private var labelYaw = FloatArray(0)
+    private var markerActive = BooleanArray(0)
+    private var markerColors: List<Color4> = emptyList()
 
     val markerEntities: List<Entity>
         get() = markers
@@ -2028,6 +2030,8 @@ class XrPlayer(
             }
             if (markerSizes.size < positions.size) {
                 markerSizes = FloatArray(positions.size) { -1f }
+                markerActive = BooleanArray(positions.size) { false }
+                markerColors = colors
             }
             labelYaw = FloatArray(positions.size) { Float.NaN }
             labelPoints.clear()
@@ -2042,7 +2046,7 @@ class XrPlayer(
                 components += Transform(Pose(positions[i], Quaternion(0f, yawDeg, 0f)))
                 components += Scale(Vector3(MARKER_MIN, MARKER_MIN, MARKER_MIN))
                 components += Material().apply {
-                    baseColor = colors[i]
+                    baseColor = MARKER_SILENT_COLOR
                     unlit = true
                 }
                 components += Visible(true)
@@ -2263,6 +2267,15 @@ class XrPlayer(
         mainHandler.post {
             for (i in markers.indices) {
                 val lvl = snapshot.getOrElse(i) { 0f }
+                val active = lvl >= MARKER_SILENT_LEVEL
+                if (i < markerActive.size && markerActive[i] != active) {
+                    markerActive[i] = active
+                    val c = if (active) markerColors.getOrElse(i) { MARKER_SILENT_COLOR } else MARKER_SILENT_COLOR
+                    markers[i].setComponent(Material().apply {
+                        baseColor = c
+                        unlit = true
+                    })
+                }
                 val size = MARKER_MIN + lvl * MARKER_RANGE
                 val shown = markerSizes.getOrElse(i) { -1f }
                 if (kotlin.math.abs(size - shown) < MARKER_STEP) continue
@@ -2490,6 +2503,8 @@ class XrPlayer(
          * mirrored label on the headset means this is 180.
          */
         private const val LABEL_YAW_OFFSET_DEG = 180f
+        private const val MARKER_SILENT_LEVEL = 0.005f
+        private val MARKER_SILENT_COLOR = Color4(0.45f, 0.45f, 0.48f, 1f)
         private const val KEY_SPATIAL = "spatialEnabled"
         private const val KEY_WET = "reverbWet"
         private const val KEY_SPREAD = "sourceSpread"

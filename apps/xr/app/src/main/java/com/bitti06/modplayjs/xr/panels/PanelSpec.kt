@@ -159,7 +159,7 @@ fun visiblePanels(state: XrState): List<PanelId> {
         if (state.overlays.settings) add(PanelId.SETTINGS)
         if (state.overlays.queue) add(PanelId.QUEUE)
         if (state.overlays.ignored) add(PanelId.IGNORED)
-        if (playing.loaded && state.overlays.details && !playing.debugSources) add(PanelId.DETAILS)
+        if (playing.loaded && state.overlays.details) add(PanelId.DETAILS)
         if (playing.loaded && playing.canPattern && state.settings.view.patternView) add(PanelId.PATTERN)
         if (playing.debugSources) add(PanelId.DEBUG)
     }
