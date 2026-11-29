@@ -9,9 +9,10 @@
 // file-type associations declared in the package manifest" — our
 // `modplaymodules` FileTypeAssociation covers exactly SupportedFileTypes, so
 // KnownFolders.RemovableDevices enumeration and GetFileFromPathAsync work
-// without any further capability. KnownFolders.MusicLibrary is NOT scanned:
-// it would need the separate musicLibrary capability, and the project's
-// decision record keeps the library to USB + file picker.
+// without any further capability. The local Music library is scanned under
+// `uap:Capability musicLibrary` (KnownFolders.MusicLibrary's documented
+// requirement; the jukebox-style "programmatic access" scenario the
+// capability page describes) — still entirely offline.
 //
 // Cache: ApplicationData.Current.LocalFolder/library-cache.json via the
 // System.Text.Json source generator (the reflection serializer is not
@@ -60,8 +61,9 @@ internal static class LibraryScanner
 
     /// <summary>
     /// Walks every removable device (each subfolder of RemovableDevices is one
-    /// drive), collecting SupportedFileTypes files. Cancellation is checked
-    /// between folders; unreadable folders are skipped, not fatal.
+    /// drive) plus the local Music library, collecting SupportedFileTypes
+    /// files. Cancellation is checked between folders; unreadable folders are
+    /// skipped, not fatal.
     /// </summary>
     internal static async Task<List<LibraryEntry>> ScanAsync(CancellationToken ct)
     {
@@ -72,6 +74,21 @@ internal static class LibraryScanner
         {
             ct.ThrowIfCancellationRequested();
             await ScanFolderAsync(drive, drive.Name, options, 0, entries, ct);
+        }
+        // Local Music library (musicLibrary capability). Library queries
+        // transparently include any SD-card library folders as well, without
+        // a removableStorage requirement (Music/Pictures/Videos libraries doc).
+        try
+        {
+            await ScanFolderAsync(KnownFolders.MusicLibrary, "Music", options, 0, entries, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            // No musicLibrary access at runtime: the USB entries still stand.
         }
         return entries;
     }

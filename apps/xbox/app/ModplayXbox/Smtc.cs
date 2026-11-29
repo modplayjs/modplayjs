@@ -30,6 +30,7 @@
 //    class page).
 using System;
 using Windows.Media;
+using Windows.Storage.Streams;
 using Windows.UI.Core;
 
 namespace ModplayXbox;
@@ -100,12 +101,13 @@ internal sealed class SmtcTransport : IDisposable
     internal void SetStatus(MediaPlaybackStatus status) => _smtc.PlaybackStatus = status;
 
     /// <summary>Track metadata for the Guide / media remote display.</summary>
-    internal void SetTrack(string title, string artist)
+    internal void SetTrack(string title, string artist, RandomAccessStreamReference? thumbnail = null)
     {
         SystemMediaTransportControlsDisplayUpdater updater = _smtc.DisplayUpdater;
         updater.Type = MediaPlaybackType.Music;
         updater.MusicProperties.Title = title;
         updater.MusicProperties.Artist = artist;
+        if (thumbnail is not null) updater.Thumbnail = thumbnail;
         updater.Update();
     }
 

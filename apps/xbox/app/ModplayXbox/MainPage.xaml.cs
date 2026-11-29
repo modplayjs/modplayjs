@@ -142,6 +142,7 @@ public sealed partial class MainPage : Page
         string title = file.Name;
         string info = "";
         string tracker = "";
+        string format = "";
         _durationMs = 0;
         try
         {
@@ -149,7 +150,7 @@ public sealed partial class MainPage : Page
             JsonElement track = doc.RootElement.GetProperty("track");
             JsonElement state = doc.RootElement.GetProperty("state");
             if (track.TryGetProperty("title", out var t) && t.GetString() is string s && s.Length > 0) title = s;
-            string format = track.TryGetProperty("format", out var f) ? f.GetString() ?? "" : "";
+            format = track.TryGetProperty("format", out var f) ? f.GetString() ?? "" : "";
             tracker = track.TryGetProperty("tracker", out var tr) ? tr.GetString() ?? "" : "";
             int channels = track.TryGetProperty("channels", out var c) ? c.GetInt32() : 0;
             _durationMs = state.TryGetProperty("durationMs", out var d) ? d.GetDouble() : 0;
@@ -167,7 +168,10 @@ public sealed partial class MainPage : Page
         SeekBar.Value = 0;
         _updatingUi = false;
 
-        _smtc?.SetTrack(title, tracker.Length > 0 ? tracker : "modplayjs");
+        // Deterministic per-format cover tile (Android's accentColor stand-in),
+        // pushed to the SMTC display as generated artwork.
+        var artwork = await ArtworkTile.CreateAsync(format.Length > 0 ? format : title);
+        _smtc?.SetTrack(title, tracker.Length > 0 ? tracker : "modplayjs", artwork);
         _smtc?.SetStatus(MediaPlaybackStatus.Stopped);
         _smtc?.UpdateTimeline(TimeSpan.Zero, TimeSpan.FromMilliseconds(_durationMs));
         _lastStatus = MediaPlaybackStatus.Stopped;
@@ -238,27 +242,30 @@ public sealed partial class MainPage : Page
         DoSeek(TimeSpan.FromMilliseconds(SeekBar.Value));
     }
 
-    // Fields match engine-entry.ts playhead(): playing, paused, ended,
-    // positionMs, ord, row, pattern.
+    // Fields match engine-entry.ts buildState(): playing, paused, ended,
+    // positionMs, ord, row, pattern. The poll is the full snapshot at 2 Hz —
+    // the engine's documented snapshot cadence — so it also feeds the channel
+    // strip (channels[]); the 150 ms pattern poll stays on the cheap playhead.
     private async void OnPollTick(object sender, object e)
     {
         if (_player is null) return;
         try
         {
-            var json = await _player.QueryAsync("{\"type\":\"playhead\"}");
+            var json = await _player.SnapshotAsync();
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
-            double ms = root.GetProperty("positionMs").GetDouble();
-            bool playing = root.GetProperty("playing").GetBoolean();
-            bool paused = root.GetProperty("paused").GetBoolean();
-            bool ended = root.GetProperty("ended").GetBoolean();
-            int pattern = root.GetProperty("pattern").GetInt32();
-            int row = root.GetProperty("row").GetInt32();
+            var state = root.GetProperty("state");
+            double ms = state.GetProperty("positionMs").GetDouble();
+            bool playing = state.GetProperty("playing").GetBoolean();
+            bool paused = state.GetProperty("paused").GetBoolean();
+            bool ended = state.GetProperty("ended").GetBoolean();
+            int pattern = state.GetProperty("pattern").GetInt32();
+            int row = state.GetProperty("row").GetInt32();
 
-            string state = playing ? "playing" : paused ? "paused" : ended ? "ended" : "stopped";
+            string stateText = playing ? "playing" : paused ? "paused" : ended ? "ended" : "stopped";
             string pos = TimeSpan.FromMilliseconds(ms).ToString(@"hh\:mm\:ss");
             string dur = _durationMs > 0 ? TimeSpan.FromMilliseconds(_durationMs).ToString(@"hh\:mm\:ss") : "--:--:--";
-            PositionText.Text = $"{state} — {pos} / {dur} — pattern {pattern} row {row}";
+            PositionText.Text = $"{stateText} — {pos} / {dur} — pattern {pattern} row {row}";
 
             _updatingUi = true;
             SeekBar.Value = Math.Min(ms, SeekBar.Maximum);
@@ -266,11 +273,102 @@ public sealed partial class MainPage : Page
 
             SetStatus(playing ? MediaPlaybackStatus.Playing : paused ? MediaPlaybackStatus.Paused : MediaPlaybackStatus.Stopped);
             _smtc?.UpdateTimeline(TimeSpan.FromMilliseconds(ms), TimeSpan.FromMilliseconds(_durationMs));
+
+            if (root.TryGetProperty("channels", out var chans) && chans.ValueKind == JsonValueKind.Array)
+            {
+                UpdateChannelStrip(chans);
+            }
         }
         catch
         {
             // Polling must never crash the UI; ignore transient parse errors.
         }
+    }
+
+    // ------------------------------------------------------------------
+    // channel strip (mute / solo per tracker channel)
+    // ------------------------------------------------------------------
+
+    private readonly List<(ToggleButton Mute, Button Solo)> _channelButtons = new();
+    private int _channelCount = -1;
+
+    private void EnsureChannelButtons(int n)
+    {
+        if (n == _channelCount) return;
+        _channelCount = n;
+        _channelButtons.Clear();
+        ChannelPanel.Children.Clear();
+        for (int i = 0; i < n; i++)
+        {
+            var mute = new ToggleButton
+            {
+                Content = $"C{i + 1}",
+                MinWidth = 64,
+                Tag = i,
+            };
+            mute.Click += OnMuteClick;
+            var solo = new Button
+            {
+                Content = "S",
+                MinWidth = 28,
+                Tag = i,
+                Opacity = 0.5,
+            };
+            solo.Click += OnSoloClick;
+            var tile = new StackPanel { Spacing = 4 };
+            tile.Children.Add(mute);
+            tile.Children.Add(solo);
+            ChannelPanel.Children.Add(tile);
+            _channelButtons.Add((mute, solo));
+        }
+    }
+
+    private void UpdateChannelStrip(JsonElement channels)
+    {
+        int n = channels.GetArrayLength();
+        EnsureChannelButtons(n);
+        for (int i = 0; i < n && i < _channelButtons.Count; i++)
+        {
+            JsonElement ch = channels[i];
+            bool muted = ch.TryGetProperty("muted", out var mu) && mu.GetBoolean();
+            bool solo = ch.TryGetProperty("solo", out var so) && so.GetBoolean();
+            bool canMute = !ch.TryGetProperty("canMute", out var cm) || cm.GetBoolean();
+            var (mute, soloButton) = _channelButtons[i]!;
+            // ToggleButton.Click is a user gesture only — programmatic
+            // IsChecked updates do not raise it.
+            mute.IsChecked = muted;
+            mute.IsEnabled = canMute;
+            soloButton.Opacity = solo ? 1.0 : 0.5;
+            soloButton.IsEnabled = canMute;
+        }
+    }
+
+    private void OnMuteClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is ToggleButton b && b.Tag is int i)
+        {
+            SendCommand($"{{\"type\":\"toggleChannelMute\",\"index\":{i}}}");
+        }
+    }
+
+    private void OnSoloClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button b && b.Tag is int i)
+        {
+            SendCommand($"{{\"type\":\"soloChannel\",\"index\":{i}}}");
+        }
+    }
+
+    private void OnMuteAllClick(object sender, RoutedEventArgs e) => SendCommand("{\"type\":\"muteAllChannels\"}");
+
+    private void OnUnmuteAllClick(object sender, RoutedEventArgs e) => SendCommand("{\"type\":\"unmuteAllChannels\"}");
+
+    private void OnResetChannelsClick(object sender, RoutedEventArgs e) => SendCommand("{\"type\":\"resetChannels\"}");
+
+    private void SendCommand(string json)
+    {
+        // Fire and forget: the 2 Hz snapshot poll refreshes the strip state.
+        if (_player is not null) _ = _player.QueryAsync(json);
     }
 
     // ------------------------------------------------------------------

@@ -90,6 +90,10 @@
          picker works without any capability; this one is for the P1 library
          scanner (app capability declarations). -->
     <uap:Capability Name="removableStorage" />
+    <!-- Local Music library for the P1 scanner (KnownFolders.MusicLibrary):
+         the jukebox-style programmatic-access scenario the capability page
+         describes. uap namespace per the uap:Capability schema; offline. -->
+    <uap:Capability Name="musicLibrary" />
     <!-- Background audio: keeps audio playing in the background and extends
          app lifetime while playing (app capability declarations); MediaPlayer's
          CommandManager gives SMTC/Xbox Guide integration automatically. -->
