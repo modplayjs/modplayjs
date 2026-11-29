@@ -40,7 +40,7 @@ class PanelPlacement(
         if (prefs.getInt(KEY_VERSION, 1) < LAYOUT_VERSION) {
             prefs.edit().clear().putInt(KEY_VERSION, LAYOUT_VERSION).apply()
         }
-        _free = MutableStateFlow(prefs.getBoolean(KEY_FREE, true))
+        _free = MutableStateFlow(prefs.getBoolean(KEY_FREE, false))
     }
 
     val freeLayout: StateFlow<Boolean> = _free.asStateFlow()

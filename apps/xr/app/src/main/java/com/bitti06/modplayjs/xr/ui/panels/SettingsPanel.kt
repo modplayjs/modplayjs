@@ -386,6 +386,10 @@ fun SettingsPanel() {
                                 if (!playback.canMixer) {
                                     MetaText(stringResource(R.string.xr_mixer_unavailable))
                                 }
+                                val canMixer = !playback.loaded || playback.canMixer
+                                val canAmiga = !playback.loaded || playback.canAmigaFilter
+                                val canMixerMode = !playback.loaded || playback.canMixerMode
+                                val canModMode = !playback.loaded || (playback.canMixer && playback.format.equals("mod", ignoreCase = true))
                                 OptionRow(
                                     stringResource(R.string.xr_mode),
                                     listOf(
@@ -393,6 +397,7 @@ fun SettingsPanel() {
                                         Option(stringResource(R.string.xr_mixer_paula), "paula"),
                                     ),
                                     settings.mixer.mode,
+                                    enabled = canMixerMode,
                                 ) { set { s -> s.copy(mixer = s.mixer.copy(mode = it)) } }
                                 OptionRow(
                                     stringResource(R.string.xr_filter),
@@ -401,7 +406,18 @@ fun SettingsPanel() {
                                         Option(stringResource(R.string.xr_led_on), "a500led"),
                                     ),
                                     settings.mixer.amigaFilter,
+                                    enabled = canAmiga,
                                 ) { set { s -> s.copy(mixer = s.mixer.copy(amigaFilter = it)) } }
+                                OptionRow(
+                                    stringResource(R.string.xr_interpolation),
+                                    listOf(
+                                        Option(stringResource(R.string.xr_interp_none), "0"),
+                                        Option(stringResource(R.string.xr_interp_linear), "1"),
+                                        Option(stringResource(R.string.xr_interp_sinc), "2"),
+                                    ),
+                                    settings.transport.interpolation.toString(),
+                                    enabled = canMixer,
+                                ) { set { s -> s.copy(transport = s.transport.copy(interpolation = it.toInt())) } }
                                 OptionRow(
                                     "Ramping",
                                     listOf(
@@ -410,6 +426,7 @@ fun SettingsPanel() {
                                         Option("Sensitive", "sensitive"),
                                     ),
                                     settings.mixer.ramping,
+                                    enabled = canMixer,
                                 ) { set { s -> s.copy(mixer = s.mixer.copy(ramping = it)) } }
                                 OptionRow(
                                     "MOD Mode",
@@ -420,6 +437,7 @@ fun SettingsPanel() {
                                         Option("FT2", "ft2"),
                                     ),
                                     settings.mixer.modMode,
+                                    enabled = canModMode,
                                 ) { set { s -> s.copy(mixer = s.mixer.copy(modMode = it)) } }
                             }
                         }

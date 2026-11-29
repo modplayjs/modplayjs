@@ -347,12 +347,11 @@ function buildCapabilities(): AndroidCapabilities {
     seekable: loaded && durationMs() > 0,
     patternView: tracker,
     mixer: tracker,
-    // Paula mode and the A500 LED filter are the Amiga output path. The
-    // softmixer's Paula mode is libxmp's per-voice BLEP simulator (one Paula
-    // state per voice slot), so any MOD channel count works — the old
-    // 4-channel gate made the mode unselectable for most of the library.
-    mixerMode: tracker && mod.format === 'mod',
-    amigaFilter: tracker && mod.format === 'mod',
+    // Paula mode and the A500 LED filter only engage for genuine 4-channel
+    // Amiga MODs (ModuleData.isAmigaMod === true); everything else bypasses
+    // to the plain mixer path.
+    mixerMode: tracker && mod.isAmigaMod === true,
+    amigaFilter: tracker && mod.isAmigaMod === true,
     panSeparation: tracker && (settings.mixer.layout === 'panned' || settings.mixer.layout === 'spatial3d'),
     sidPanel: sid,
     sidStereo: sid && (services.sid?.chipCount() ?? 0) > 1,

@@ -196,14 +196,28 @@ fun OptionRow(
         Spacer(Modifier.weight(1f))
         options.forEach { option ->
             val on = option.value == current
+            val bg =
+                when {
+                    on && enabled -> PanelTokens.Accent
+                    on && !enabled -> PanelTokens.TextDim.copy(alpha = 0.30f)
+                    enabled -> PanelTokens.SurfaceSunken
+                    else -> PanelTokens.SurfaceSunken.copy(alpha = 0.5f)
+                }
+            val fg =
+                when {
+                    on && enabled -> PanelTokens.OnAccent
+                    on && !enabled -> PanelTokens.TextDim.copy(alpha = 0.75f)
+                    enabled -> PanelTokens.TextDim
+                    else -> PanelTokens.TextDim.copy(alpha = 0.45f)
+                }
             Text(
                 option.text,
                 fontSize = PanelTokens.ChipText,
-                fontWeight = if (on && enabled) FontWeight.Bold else FontWeight.Normal,
-                color = if (on && enabled) PanelTokens.OnAccent else PanelTokens.TextDim,
+                fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                color = fg,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(if (on && enabled) PanelTokens.Accent else PanelTokens.SurfaceSunken)
+                    .background(bg)
                     .clickable(enabled = enabled) { onPick(option.value) }
                     .padding(horizontal = PanelTokens.GapSm, vertical = 2.dp),
             )

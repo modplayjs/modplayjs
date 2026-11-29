@@ -6,7 +6,7 @@ export const DEFAULT_SETTINGS: AndroidSettings = {
     volume: 100,
     panSeparation: 100,
     sampleRate: null,
-    interpolation: 1,
+    interpolation: 2,
     numVoices: 32,
     tempoFactor: 1,
   },

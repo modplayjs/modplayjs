@@ -15,7 +15,7 @@ data class TransportSettings(
     val volume: Int = 100,
     val panSeparation: Int = 100,
     val sampleRate: Int? = null,
-    val interpolation: Int = 1,
+    val interpolation: Int = 2,
     val numVoices: Int = 32,
     val tempoFactor: Double = 1.0,
 )

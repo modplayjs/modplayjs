@@ -53,7 +53,7 @@ data class XrState(
     val settings: AndroidSettings = AndroidSettings(),
     val overlays: Overlays = Overlays(),
     val queue: QueueState = QueueState(),
-    val freeLayout: Boolean = true,
+    val freeLayout: Boolean = false,
     val passthrough: Boolean = false,
     val radius: Float = 1.8f,
     val radiusManual: Boolean = false,
