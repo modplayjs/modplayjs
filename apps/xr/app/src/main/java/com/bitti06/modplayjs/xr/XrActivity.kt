@@ -114,6 +114,8 @@ class XrActivity : AppSystemActivity(), XrHost {
     private var lastOccluderFeedNs = 0L
     private val occluderScratch = FloatArray(PANELS.size * 7)
     private var anchoredToHead = false
+    /** Set once the VRC.Quest.Performance.3 first-frame marker went out. */
+    private var firstFrameLogged = false
     private val activityScope = CoroutineScope(Dispatchers.Main + Job())
 
     override fun registerFeatures(): List<SpatialFeature> {
@@ -350,6 +352,7 @@ class XrActivity : AppSystemActivity(), XrHost {
                 onRelease = { entity -> panelViews.remove(entity)?.disposeComposition() },
             )
         registerArcAnchor()
+        registerFirstFrameLog()
         activityScope.launch { XrStore.state.collect { applyState(it) } }
     }
 
@@ -420,6 +423,29 @@ class XrActivity : AppSystemActivity(), XrHost {
                             mrukFeature.getCurrentRoom()?.let { sampleRoomWalls(it) }
                         }
                     }
+                }
+            },
+        )
+    }
+
+    /**
+     * Log frame 0 once per process: the VRC.Quest.Performance.3 evidence anchor.
+     *
+     * [SystemBase.execute] runs inside every frame's system update, so its
+     * first call is the first head-tracked frame — the moment the initial-load
+     * requirement measures. `scripts/vrc-check.mjs` times this logcat line
+     * against the activity's `Start proc` entry to turn the cold-start
+     * stopwatch into a number. Afterwards the system does nothing; no
+     * unregister call is used anywhere in this app, and the shared flag keeps
+     * a rebuilt session from logging a second marker.
+     */
+    private fun registerFirstFrameLog() {
+        systemManager.registerSystem(
+            object : SystemBase() {
+                override fun execute() {
+                    if (firstFrameLogged) return
+                    firstFrameLogged = true
+                    Log.i(TAG, "vrc-mark: first frame")
                 }
             },
         )

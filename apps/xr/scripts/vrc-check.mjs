@@ -59,6 +59,25 @@ function fail(label, detail = '') {
   console.log(`  [FAIL] ${label}${detail ? ` — ${detail}` : ''}`);
 }
 
+// The app's first-frame marker (XrActivity.registerFirstFrameLog): logged from
+// the first SystemBase.execute(), i.e. inside the first head-tracked frame.
+const FIRST_FRAME_MARK = 'vrc-mark: first frame';
+const STARTUP_TIMEOUT_MS = 20000;
+
+/** Synchronous sleep that works on Windows too (no `sleep` binary there). */
+function sleep(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/** Epoch-ish ms from a logcat threadtime prefix ("MM-DD HH:MM:SS.mmm  PID …"). */
+function logcatTime(line) {
+  // The year is absent from logcat; a fixed one is enough because the measured
+  // gap is seconds. Both timestamps come from the same logcat clock.
+  const m = line.match(/(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})\.(\d{3})/);
+  if (!m) return null;
+  return Date.UTC(2000, Number(m[1]) - 1, Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6]));
+}
+
 console.log('====================================================');
 console.log(' Meta Quest VRC Pre-Submission Check (modplayjs XR)');
 console.log('====================================================\n');
@@ -152,9 +171,72 @@ try {
 } catch {}
 
 if (!deviceConnected) {
-  warn('Quest device', 'No ADB device connected — skipping live FPS & entitlement log checks');
+  warn('Quest device', 'No ADB device connected — skipping live Performance.3, FPS & entitlement log checks');
 } else {
   pass('Quest device connected');
+
+  // 3a. VRC.Quest.Performance.3 (Initial load): a real cold start, timed
+  // against the app's own first-frame marker. This stops any running instance
+  // and relaunches the app; the fresh run then feeds the checks in 3b.
+  console.log('\n3a. VRC.Quest.Performance.3 (Initial load) — cold start (stops any running instance)');
+  const pkg = pkgMatch ? pkgMatch[1] : '';
+  try {
+    if (!pkg) throw new Error('package name unknown (badging parse failed)');
+    execFileSync(adb, ['shell', 'am', 'force-stop', pkg]);
+    try {
+      execFileSync(adb, ['logcat', '-c']);
+    } catch {
+      // Non-fatal: the matching below only reads lines that identify themselves.
+    }
+    execFileSync(adb, ['shell', 'monkey', '-p', pkg, '-c', 'android.intent.category.LAUNCHER', '1'], {
+      stdio: 'ignore',
+    });
+    let launchLog = '';
+    const deadline = Date.now() + STARTUP_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      launchLog = execFileSync(adb, ['logcat', '-d', '-t', '2000'], {
+        encoding: 'utf8',
+        maxBuffer: 20 * 1024 * 1024,
+      });
+      if (launchLog.includes(FIRST_FRAME_MARK)) break;
+      sleep(500);
+    }
+    if (!launchLog.includes(FIRST_FRAME_MARK)) {
+      warn(
+        'VRC.Quest.Performance.3 (Initial load, ≤ 4 s)',
+        `no "${FIRST_FRAME_MARK}" line in logcat within ${STARTUP_TIMEOUT_MS / 1000} s — needs a build that includes the first-frame marker`,
+      );
+    } else {
+      const lines = launchLog.split(/\r?\n/);
+      // Last Start proc wins (logcat -c can fail), first marker wins (frame 0).
+      const startLines = lines.filter((l) => l.includes('Start proc') && l.includes(pkg));
+      const markLine = lines.find((l) => l.includes(FIRST_FRAME_MARK));
+      const t0 = startLines.length ? logcatTime(startLines[startLines.length - 1]) : null;
+      const t1 = markLine ? logcatTime(markLine) : null;
+      if (t0 == null || t1 == null) {
+        warn('VRC.Quest.Performance.3 (Initial load, ≤ 4 s)', 'could not parse logcat timestamps');
+      } else {
+        const ms = t1 - t0;
+        const detail = `${(ms / 1000).toFixed(2)} s from "Start proc" to first frame`;
+        if (ms < 0) {
+          warn('VRC.Quest.Performance.3 (Initial load, ≤ 4 s)', `timestamp order looks wrong (${detail})`);
+        } else if (ms <= 4000) {
+          pass('VRC.Quest.Performance.3 (Initial load, ≤ 4 s)', detail);
+        } else if (isRelease) {
+          fail('VRC.Quest.Performance.3 (Initial load, ≤ 4 s)', detail);
+        } else {
+          warn('VRC.Quest.Performance.3 (Initial load, ≤ 4 s)', `${detail} (debug build — measure the release APK)`);
+        }
+      }
+    }
+    // Let the fresh run produce the entitlement and FPS lines for 3b.
+    sleep(6000);
+  } catch (err) {
+    warn('VRC.Quest.Performance.3 (Initial load)', err.message);
+  }
+
+  // 3b. Live log checks on the run launched in 3a (or the one already running
+  // when 3a could not launch it).
   try {
     const log = execFileSync(adb, ['logcat', '-d', '-t', '2000'], {
       encoding: 'utf8',

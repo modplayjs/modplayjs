@@ -92,7 +92,7 @@ permission outcome (VRC.Quest.Security.2 graceful failure).
 | VRC | Status | Evidence |
 |---|---|---|
 | Performance.1 allowed refresh rate, ≥ 60 fps | device | `scene.setPreferredDisplayRate(72f)` in `onSceneReady`, result logged. 72 Hz is the lowest rate every Quest supports. Frame time with 8 audio objects and three panels needs OVR Metrics Tool |
-| Performance.3 head-tracked graphics within 4 s, or a VR loading indicator | device | `onSceneReady` places the panels and the dome; the V8 bundle (1.3 MB) loads on the audio thread in parallel, not before first frame. Measure with a stopwatch on a cold start |
+| Performance.3 head-tracked graphics within 4 s, or a VR loading indicator | device | `onSceneReady` places the panels and the dome; the V8 bundle (1.3 MB) loads on the audio thread in parallel, not before first frame. `scripts/vrc-check.mjs` (3a) cold-starts the app and times `Start proc` → the `vrc-mark: first frame` log line that `XrActivity.registerFirstFrameLog` emits from frame 0; the number itself still needs a device run |
 | Performance.4 ≥ 85 % render scaling (recommended) | device | no dynamic resolution scaling is applied by the app; the SDK default stands |
 
 ## Functional
