@@ -1,5 +1,11 @@
 # @modplayjs/xr
 
+## 0.2.1
+
+### Patch Changes
+
+- [`8124059`](https://github.com/modplayjs/modplayjs/commit/81240596939bf32394e122cf92a4bba33446c6b7) - - log a first-frame marker from XrActivity and time launch to first head-tracked frame in vrc-check.mjs (VRC.Quest.Performance.3 initial load)
+
 ## 0.2.0
 
 ### Minor Changes
