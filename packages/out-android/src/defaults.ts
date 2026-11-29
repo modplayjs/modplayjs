@@ -10,7 +10,15 @@ export const DEFAULT_SETTINGS: AndroidSettings = {
     numVoices: 32,
     tempoFactor: 1,
   },
-  mixer: { mode: 'libxmp', layout: 'panned', amigaFilter: 'a500', amplify: 1, reflectPanels: false },
+  mixer: {
+    mode: 'libxmp',
+    layout: 'panned',
+    amigaFilter: 'a500',
+    amplify: 1,
+    ramping: 'normal',
+    modMode: 'auto',
+    reflectPanels: false,
+  },
   sid: { model: 0, videoStandard: null, quality: 'light', stereo: 0, volume: 255 },
   playback: { repeat: 'off', shuffle: false, autoAdvance: true, jamMode: false },
   view: {

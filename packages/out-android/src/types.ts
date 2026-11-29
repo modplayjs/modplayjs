@@ -20,6 +20,10 @@ export interface AndroidSettings {
     layout: 'panned' | 'lrlr' | 'lrrl' | 'front180' | 'full360' | 'spatial3d';
     amigaFilter: 'a500' | 'a500led';
     amplify: number;
+    /** dsp-softmixer volume ramping mode (engine-entry applySettings). */
+    ramping?: 'off' | 'normal' | 'sensitive';
+    /** CorePlayer.setModMode override for MOD playback semantics. */
+    modMode?: 'auto' | 'protracker' | 'noisetracker' | 'ft2';
     /** Early reflections off panel boxes (XR): walls and room volumes always reflect. */
     reflectPanels: boolean;
   };
