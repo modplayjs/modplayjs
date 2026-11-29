@@ -5,6 +5,10 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - "**/*.md"
+      - ".vscode/**"
+      - ".github/ISSUE_TEMPLATE/**"
   pull_request:
     paths-ignore:
       - "**/*.md"
@@ -61,9 +65,10 @@ jobs:
           set -eu
           (cd apps/android && npm run build:engine)
           (cd apps/xr && npm run build:engine && npm run build:modules)
-          if [ -n "$(git status --porcelain -- apps/android/app/src/main/assets apps/xr/app/src/main/assets)" ]; then
-            git status --short -- apps/android/app/src/main/assets apps/xr/app/src/main/assets
-            echo "::error::generated engine assets are stale; rebuild and commit them"
+          (cd apps/xbox && npm run build:engine)
+          if [ -n "$(git status --porcelain -- apps/android/app/src/main/assets apps/xr/app/src/main/assets apps/xbox/app/ModplayXbox/engine)" ]; then
+            git status --short -- apps/android/app/src/main/assets apps/xr/app/src/main/assets apps/xbox/app/ModplayXbox/engine
+            echo "::error::generated engine assets are stale; run 'npm run build:generated' and commit them"
             exit 1
           fi
 

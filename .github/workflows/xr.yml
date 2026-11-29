@@ -1,0 +1,84 @@
+name: XR
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/xr/**'
+      - 'apps/android/engine/**'
+      - 'packages/**'
+      - '.github/workflows/xr.yml'
+  pull_request:
+    paths:
+      - 'apps/xr/**'
+      - 'apps/android/engine/**'
+      - 'packages/**'
+      - '.github/workflows/xr.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xr-${{ github.event_name == 'pull_request' && github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Build Quest debug APK
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-37.0" "build-tools;37.0.0" \
+            "ndk;29.0.14206865" "cmake;4.1.2"
+      - name: Install JS deps
+        run: npm ci --no-audit --no-fund
+      - name: Build JS packages
+        run: npx turbo run build --filter=./packages/*
+      - name: Build XR engine & modules
+        run: |
+          npm run build:engine -w @modplayjs/xr
+          npm run build:modules -w @modplayjs/xr
+      - name: Fetch prebuilt V8
+        run: node apps/android/scripts/fetch-v8.mjs arm64-v8a
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Restore the debug keystore
+        env:
+          DEBUG_KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+        run: |
+          set -eu
+          if [ -z "${DEBUG_KEYSTORE:-}" ]; then
+            echo "::warning::ANDROID_DEBUG_KEYSTORE is not set; this build gets a fresh debug key"
+            exit 0
+          fi
+          keystore="$RUNNER_TEMP/modplay-debug.keystore"
+          printf '%s' "$DEBUG_KEYSTORE" | base64 -d > "$keystore"
+          chmod 600 "$keystore"
+          echo "MODPLAY_DEBUG_KEYSTORE=$keystore" >> "$GITHUB_ENV"
+
+      - name: Assemble debug
+        working-directory: apps/xr
+        run: |
+          ./gradlew :app:assembleDebug \
+            -Pv8Dir="$GITHUB_WORKSPACE/build/v8-prebuilt/android-arm64-v8a"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xr-debug
+          path: apps/xr/app/build/outputs/apk/debug/*.apk
+          retention-days: 14

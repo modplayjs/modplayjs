@@ -19,6 +19,8 @@ name: Version PR
   push:
     branches:
       - main
+    paths:
+      - '.changeset/**'
   workflow_dispatch:
 
 concurrency:

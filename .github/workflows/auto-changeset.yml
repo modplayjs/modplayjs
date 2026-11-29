@@ -22,10 +22,9 @@ name: Auto changeset
 on:
   push:
     branches: ['main']
-    paths-ignore:
-      - '.changeset/**'
-      - '.github/**'
-      - '**/*.md'
+    paths:
+      - 'packages/**'
+      - '!packages/**/*.md'
   workflow_dispatch:
   pull_request_target:
     types: [opened, synchronize, reopened]
@@ -56,7 +55,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'pull_request' && github.head_ref || github.ref }}
+          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.ref || github.ref }}
           fetch-depth: 0
 
       - name: Set up Node
@@ -85,9 +84,7 @@ jobs:
           const isPush = process.env.IS_PUSH === 'true';
           const pushBefore = process.env.PUSH_BEFORE || '';
           const forceRange = process.env.FORCE_RANGE_MODE === '1';
-          const title = isPush
-            ? (process.env.COMMIT_TITLE || '')
-            : (process.env.PR_TITLE || '');
+          const title = process.env.PR_TITLE || '';
           const body = process.env.PR_BODY || '';
           const pr = process.env.PR_NUMBER || '';
           const user = process.env.PR_USER || 'unknown';
@@ -172,7 +169,7 @@ jobs:
               .filter(m => !/^chore(\(|:)/.test(m))
               .reverse()
               .map(m => m.replace(/^\w+(\([^)]*\))?!?:\s*/, ''));
-            text = (lines.length ? lines : [msg])
+            text = (lines.length ? lines : [summary])
               .map(l => `- ${l} (${isPush ? 'direct push' : `PR #${pr}`})`)
               .join('\n');
           } else {

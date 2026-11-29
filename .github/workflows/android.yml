@@ -1,12 +1,26 @@
-name: android
+name: Android
 
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     paths:
       - 'apps/android/**'
       - 'packages/**'
       - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - 'apps/android/**'
+      - 'packages/**'
+      - '.github/workflows/android.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.event_name == 'pull_request' && github.head_ref || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   app:
@@ -31,7 +45,7 @@ jobs:
       - name: Install JS deps
         run: npm ci
       - name: Build JS packages
-        run: npm run build
+        run: npx turbo run build --filter=./packages/*
       - name: Build engine bundle
         run: npm run build:engine -w @modplayjs/android
       - name: Fetch prebuilt V8
