@@ -489,6 +489,9 @@ export function stLoad(bytes: Uint8Array, ctx: LoadCtx): ModuleData {	const size
 		c4rate: C4_PAL_RATE,
 		compare_vblank: false,
 		tracker: modtype,
+		// Strict Amiga allowlist, rule 1: legacy 15-sample Soundtracker MOD
+		// (no 4-byte magic signature at offset 1080) is a genuine Amiga module.
+		isAmigaMod: true,
 	};
 
 	void ctx.sampleRate;

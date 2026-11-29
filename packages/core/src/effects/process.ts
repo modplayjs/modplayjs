@@ -919,11 +919,10 @@ function extendedFx(
 }
 
 function exFilterAmiga(core: Core, fxp: number): void {
+  // Strict Amiga allowlist: E0x is a complete no-op outside genuine
+  // 4-channel Amiga MODs and when the Amiga filter setting is 'off'.
   const mod = core.module!;
-  if (
-    mod.readEventType === 0 &&
-    mod.periodType === 1
-  ) {
+  if (mod.isAmigaMod === true && core.getAmigaFilter() !== 'off') {
     core.ctx.p.filter = fxp & 1 ? 0 : 1;
   }
 }

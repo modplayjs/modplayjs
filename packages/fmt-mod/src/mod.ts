@@ -32,6 +32,7 @@ import {
   TrackerId,
   flipWordBytes,
   getTrackerId,
+  isAmigaMagic,
   trackerIsVblank,
   validatePattern,
   type ModHeaderView,
@@ -860,6 +861,8 @@ export function modLoad(bytes: Uint8Array, ctx: LoadCtx): ModuleData {
     c4rate,
     compare_vblank: compareVblank !== 0,
     tracker: type,
+    // Strict Amiga allowlist: genuine 4-channel Amiga MODs only.
+    isAmigaMod: chn === 4 && isAmigaMagic(magic),
   };
 
   void ctx.sampleRate;

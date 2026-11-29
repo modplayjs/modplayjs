@@ -29,6 +29,7 @@ import {
 import { ParseError } from '@modplayjs/core';
 import { LSN, MSN } from '@modplayjs/core';
 import { periodToNote } from './mod.js';
+import { isAmigaMagic } from './tracker.js';
 
 const SF_FULLREP = 0x0200;
 
@@ -409,6 +410,8 @@ export function hmnLoad(bytes: Uint8Array, ctx: LoadCtx): ModuleData {
     compare_vblank: false,
     tracker: `His Master's Noise (${magic})`, // hmn_load.c:208 set_type
     extras: { kind: 'hmn' },
+    // Strict Amiga allowlist: FEST / M&K! are genuine 4-channel Amiga MODs.
+    isAmigaMod: chn === 4 && isAmigaMagic(magic),
   };
 
   void ctx.sampleRate;

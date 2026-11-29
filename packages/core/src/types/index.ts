@@ -98,6 +98,12 @@ export interface Core {
   setInterpolation(v: number): void;
   /** Get interpolation mode. */
   getInterpolation(): number;
+  /** Set the Amiga output-filter mode: 'off' (full bypass), 'a500' (fixed
+   *  filter, LED off) or 'a500led' (LED low-pass on). Gates the Paula/Amiga
+   *  low-pass path and E0x behind the strict 4-channel Amiga MOD allowlist. */
+  setAmigaFilter(mode: 'off' | 'a500' | 'a500led'): void;
+  /** Get the Amiga output-filter mode. */
+  getAmigaFilter(): 'off' | 'a500' | 'a500led';
   /** Set the softmixer voice budget (XMP_PLAYER_VOICES); next startPlayer. */
   setNumVoices(v: number): void;
   /** Get the softmixer voice budget. */

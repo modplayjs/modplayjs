@@ -9,7 +9,7 @@
 // by the format readers.
 
 import type { Core, ChannelState, Event } from '../index.js';
-import { Quirk, ReadEventType } from '../index.js';
+import { Quirk } from '../index.js';
 import {
   MSN,
   LSN,
@@ -336,11 +336,10 @@ export function exTremoloWf(xc: ChannelState, fxp: number): void {
 
 /** EX_FILTER — Amiga LED filter (effects.c:389-396). Needs PlayState write. */
 export function exFilter(core: Core, fxp: number): void {
-  // IS_AMIGA_MOD(): period MODRNG + paula-ish formats.
+  // Strict Amiga allowlist: E0x is a complete no-op outside genuine
+  // 4-channel Amiga MODs and when the Amiga filter setting is 'off'.
   const mod = core.module!;
-  const amigaMod =
-    mod.readEventType === ReadEventType.MOD && mod.periodType === 1 /* MODRNG */;
-  if (amigaMod) {
+  if (mod.isAmigaMod === true && core.getAmigaFilter() !== 'off') {
     core.ctx.p.filter = fxp & 1 ? 0 : 1;
   }
 }

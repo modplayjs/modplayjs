@@ -60,6 +60,31 @@ export const MOD_MAGIC: readonly ModMagic[] = [
 ];
 
 /**
+ * Strict 4-channel Amiga allowlist for the Paula/Amiga output filtering
+ * (LED low-pass + A500 fixed analog filter) and the E0x LED filter command.
+ * Only genuine Amiga modules qualify: the exact signatures below at offset
+ * 1080 on a 4-channel MOD (plus the legacy 15-sample Soundtracker case,
+ * which has no magic at all). Every other signature/format — 4CHN, 6CHN,
+ * 8CHN, FLT8, CD81, OCTA, OKTA, xxCH, xCHN, TDZ1-TDZ3, ... — is
+ * non-Amiga/PC and full-bypasses, regardless of channel count.
+ */
+export const AMIGA_MOD_MAGICS: ReadonlySet<string> = new Set([
+  'M.K.',
+  'M!K!',
+  'N.T.',
+  'FLT4',
+  'M&K!',
+  'FEST',
+  'LARD',
+]);
+
+/** True when `magic` (4 bytes at offset 1080) is an allowlisted Amiga
+ *  signature. Pair with a 4-channel check. */
+export function isAmigaMagic(magic: string): boolean {
+  return AMIGA_MOD_MAGICS.has(magic);
+}
+
+/**
  * tracker_is_vblank (mod_load.c:95-104): non-zero when the tracker ONLY
  * supports VBlank timing. Use only when the tracker is known for sure.
  */

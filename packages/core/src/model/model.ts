@@ -462,6 +462,12 @@ export interface ModuleData {
   midi?: MidiConfig;
   /** Tracker version string (XM) / tracker id (other formats). */
   tracker: string;
+  /** Strict Amiga allowlist gate: true only for genuine 4-channel Amiga MODs
+   *  (legacy 15-sample Soundtracker without magic at offset 1080, or 4ch
+   *  with the exact magic M.K./M!K!/N.T./FLT4/M&K!/FEST/LARD). Gates the
+   *  LED low-pass + Paula A500 output filtering and the E0x filter command;
+   *  everything else full-bypasses (non-Amiga/PC). */
+  isAmigaMod?: boolean;
   /** m->extra module-level extras (HMN/FLT set kind; else 'none'). */
   extras?: ModuleExtras;
   /** Endless module (sample-paced engines like SID): playback never ends —

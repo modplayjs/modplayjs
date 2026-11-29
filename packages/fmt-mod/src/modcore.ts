@@ -314,6 +314,10 @@ export function loadDepackedMod(bytes: Uint8Array, ctx: LoadCtx, name: string): 
     c4rate: C4_PAL_RATE,
     compare_vblank: false,
     tracker: name, // pw_load.c:128 — mod->type = pw_format name
+    // Strict Amiga allowlist: pw_load enforces the M.K. magic exactly and
+    // chn = 4 — ProWizard depacks route here (pw-plugin.ts → loadDepackedMod)
+    // and qualify automatically.
+    isAmigaMod: true,
   };
 
   void ctx.sampleRate;

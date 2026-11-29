@@ -29,6 +29,7 @@ import { ParseError } from '@modplayjs/core';
 import { LSN, MSN } from '@modplayjs/core';
 import { periodToNote } from './mod.js';
 import { readEventDispatch } from './readevent.js';
+import { isAmigaMagic } from './tracker.js';
 
 const SF_FULLREP = 0x0200;
 
@@ -472,6 +473,8 @@ export function fltLoad(bytes: Uint8Array, ctx: LoadCtx): ModuleData {
     compare_vblank: false,
     tracker: `${trackerName} ${magic}`, // flt_load.c:421 snprintf "%s %4.4s"; name already carries 1.2/1.3/AS
     extras: amSynth ? { kind: 'flt' } : { kind: 'none' },
+    // Strict Amiga allowlist: FLT4 only (FLT8/FLTM are non-Amiga here).
+    isAmigaMod: chn === 4 && isAmigaMagic(magic),
   };
 
   void smp;

@@ -122,11 +122,14 @@ export interface SoftMixerOptions {
    */
   layout?: 'panned' | 'lrlr' | 'lrrl' | 'front180' | 'full360' | 'spatial3d';
   /**
-   * Paula mode filter table: `'a500'` (LED off) or `'a500led'` (LED on,
-   * the classic dimmed-power-light lowpass). Only meaningful with
-   * mode = 'paula'.
+   * Amiga output-filter mode (Paula mode): `'off'` (full bypass — no
+   * Paula/Amiga low-pass at all), `'a500'` (fixed A500 output filter, LED
+   * off by default) or `'a500led'` (LED 3.3 kHz low-pass on from the
+   * start). E00/E01 toggle the LED table live in `'a500'`/`'a500led'`.
+   * Engages only for genuine 4-channel Amiga MODs (strict allowlist);
+   * everything else full-bypasses. Only meaningful with mode = 'paula'.
    */
-  amigaFilter?: 'a500' | 'a500led';
+  amigaFilter?: 'off' | 'a500' | 'a500led';
   /** Volume ramping mode: 'off' (raw retro), 'normal' (libxmp default), 'sensitive' (no fade-in on fresh attacks). */
   ramping?: 'off' | 'normal' | 'sensitive';
   /**
@@ -323,7 +326,7 @@ export class SoftMixer implements DspPlugin {
   /** Runtime-safe mode/layout mirrors (set via configure()). */
   mode: 'libxmp' | 'paula' = 'libxmp';
   layout: 'panned' | 'lrlr' | 'lrrl' | 'front180' | 'full360' | 'spatial3d' = 'panned';
-  amigaFilter: 'a500' | 'a500led' = 'a500';
+  amigaFilter: 'off' | 'a500' | 'a500led' = 'a500';
   ramping: 'off' | 'normal' | 'sensitive' = 'normal';
 
   private bidirAdjust = 0;
@@ -397,6 +400,10 @@ export class SoftMixer implements DspPlugin {
   renderFrame(core: CoreIface, out: Float32Array, ticks: number): void {
     const mod = core.module!;
     const s = core.ctx.s;
+
+    // Keep the core's Amiga filter mirror fresh (the user setting lives on
+    // the mixer); the core re-inits p.filter when the value changes.
+    core.setAmigaFilter(this.amigaFilter);
 
     coreInterp = s.interp;
     this.interp = s.interp;
@@ -569,8 +576,15 @@ export class SoftMixer implements DspPlugin {
       let size = ticksize;
       let usmp = ticksize;
 
-      const paula = this.mode === 'paula' ? this.paula[voc] ?? null : null;
-      const tabnum = this.amigaFilter === 'a500led' ? BLEP_TABLE.A500_LED : BLEP_TABLE.A500;
+      // Strict Amiga allowlist: the A500 BLEP tables (the fixed Paula
+      // output low-pass + the LED 3.3 kHz stage) only engage for genuine
+      // 4-channel Amiga MODs with the filter setting on — everything else
+      // full-bypasses to the plain mixer (libxmp mixer.c:506-514).
+      const paulaOn = mod.isAmigaMod === true && this.amigaFilter !== 'off';
+      const paula = this.mode === 'paula' && paulaOn ? this.paula[voc] ?? null : null;
+      // LED table live state: p.filter is toggled by E0x (E00/E01) and
+      // initialized from the 'a500'/'a500led' setting on load/reset.
+      const tabnum = core.ctx.p.filter !== 0 ? BLEP_TABLE.A500_LED : BLEP_TABLE.A500;
 
       while (size > 0) {
         // split_noloop (mixer.c:598-600): channel split forces loop split.

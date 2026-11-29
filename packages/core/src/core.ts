@@ -247,6 +247,9 @@ export class Core implements CoreIface {
   }
 
   private _modMode: 'auto' | 'protracker' | 'noisetracker' | 'ft2' = 'auto';
+  /** Amiga output-filter user setting ('off' = full bypass). The softmixer
+   *  mirrors its amigaFilter option here via setAmigaFilter. */
+  private _amigaFilter: 'off' | 'a500' | 'a500led' = 'a500';
   private _autoModFields: {
     c4rate: number;
     quirks: Quirks;
@@ -544,6 +547,7 @@ export class Core implements CoreIface {
     // Pin instrument identity keys to index+1 (C mixer_voice.ins).
     keyInstruments(mod.instruments);
     this._module = mod;
+    this.applyAmigaFilterState(); // module load: p.filter per the allowlist
     this._state = CoreState.LOADED;
   }
 
@@ -577,6 +581,7 @@ export class Core implements CoreIface {
       p.channel_vol[i] = 100;
       p.inject_event[i] = { ...EMPTY_EVENT };
     }
+    this.applyAmigaFilterState(); // reset: p.filter per the allowlist
     this.virt.setChannelMute(p.channel_mute);
 
     // Handle markers/invalid patterns at start (player.c:1996-2016). C no
@@ -678,6 +683,30 @@ export class Core implements CoreIface {
 
   getInterpolation(): number {
     return this._s.interp;
+  }
+
+  /** Set the Amiga output-filter mode: 'off' (full bypass), 'a500' (fixed
+   *  filter, LED off) or 'a500led' (LED low-pass on). Re-initializes
+   *  p.filter per the strict Amiga allowlist when the value changes. */
+  setAmigaFilter(mode: 'off' | 'a500' | 'a500led'): void {
+    if (mode === this._amigaFilter) return;
+    this._amigaFilter = mode;
+    this.applyAmigaFilterState();
+  }
+
+  getAmigaFilter(): 'off' | 'a500' | 'a500led' {
+    return this._amigaFilter;
+  }
+
+  /**
+   * Strict Amiga filter wiring (module load/reset/setting change): p.filter
+   * (the LED filter state, toggled at runtime by E00/E01) starts per the
+   * user setting and is forced off outside the allowlist — non-Amiga
+   * modules and 'off' never filter.
+   */
+  private applyAmigaFilterState(): void {
+    const mod = this._module;
+    this._p.filter = mod && mod.isAmigaMod === true && this._amigaFilter === 'a500led' ? 1 : 0;
   }
 
   /**
