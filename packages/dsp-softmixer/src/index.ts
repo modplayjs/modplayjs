@@ -349,6 +349,7 @@ export class SoftMixer implements DspPlugin {
   /** Per-voice Paula state (vi->paula; one per voice slot). */
   private paula: PaulaState[] = [];
   private paulaVoicesInited = -1;
+  private paulaFreqInited = -1;
 
   private opts: Required<SoftMixerOptions> = {
     mode: 'libxmp',
@@ -384,16 +385,19 @@ export class SoftMixer implements DspPlugin {
     // Paula states re-init with the sample rate at the next frame
     // (libxmp_paula_init runs from mixer_reset).
     this.paulaVoicesInited = -1;
+    this.paulaFreqInited = -1;
   }
 
   /** Per-voice paula init (libxmp_paula_init; one paula_state per voice). */
   private initPaula(core: CoreIface): void {
     const voices = core.voiceStates.length;
+    const freq = core.sampleRate;
+    if (this.paulaVoicesInited === voices && this.paulaFreqInited === freq) return;
     if (this.paulaVoicesInited !== voices) {
       this.paula = Array.from({ length: voices }, () => new PaulaState());
       this.paulaVoicesInited = voices;
     }
-    const freq = core.sampleRate;
+    this.paulaFreqInited = freq;
     for (const p of this.paula) p!.init(freq);
   }
 

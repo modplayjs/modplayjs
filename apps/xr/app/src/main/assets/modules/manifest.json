@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-29T11:45:38.499Z",
+  "generated": "2026-11-29T16:39:08.581Z",
   "layout": "modules/<name>/index.js",
   "always": [
     "modplayjs-core",
@@ -19,8 +19,8 @@
     "modplayjs-dsp-softmixer": {
       "specifier": "@modplayjs/dsp-softmixer",
       "asset": "modplayjs-dsp-softmixer/index.js",
-      "bytes": 97626,
-      "sha256": "56782c7b821f1d244968cece5a253155e9aef3e5edfd5d860a34dd6a2db57063",
+      "bytes": 97798,
+      "sha256": "e87ebd8a15767107c182910edc19150d88cfdda3e8309c8aa4319c16e1a0f6a4",
       "version": "0.3.1",
       "imports": [
         "@modplayjs/core"

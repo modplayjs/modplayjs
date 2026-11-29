@@ -67187,6 +67187,7 @@
     /** Per-voice Paula state (vi->paula; one per voice slot). */
     paula = [];
     paulaVoicesInited = -1;
+    paulaFreqInited = -1;
     opts = {
       mode: "libxmp",
       layout: "panned",
@@ -67215,15 +67216,18 @@
     }
     reset() {
       this.paulaVoicesInited = -1;
+      this.paulaFreqInited = -1;
     }
     /** Per-voice paula init (libxmp_paula_init; one paula_state per voice). */
     initPaula(core2) {
       const voices = core2.voiceStates.length;
+      const freq = core2.sampleRate;
+      if (this.paulaVoicesInited === voices && this.paulaFreqInited === freq) return;
       if (this.paulaVoicesInited !== voices) {
         this.paula = Array.from({ length: voices }, () => new PaulaState());
         this.paulaVoicesInited = voices;
       }
-      const freq = core2.sampleRate;
+      this.paulaFreqInited = freq;
       for (const p of this.paula) p.init(freq);
     }
     renderFrame(core2, out, ticks) {

@@ -389,6 +389,7 @@ fun SettingsPanel() {
                                 val canMixer = !playback.loaded || playback.canMixer
                                 val canAmiga = !playback.loaded || playback.canAmigaFilter
                                 val canMixerMode = !playback.loaded || playback.canMixerMode
+                                val canAmigaFilter = canAmiga && settings.mixer.mode == "paula"
                                 val canModMode = !playback.loaded || (playback.canMixer && playback.format.equals("mod", ignoreCase = true))
                                 OptionRow(
                                     stringResource(R.string.xr_mode),
@@ -406,7 +407,7 @@ fun SettingsPanel() {
                                         Option(stringResource(R.string.xr_led_on), "a500led"),
                                     ),
                                     settings.mixer.amigaFilter,
-                                    enabled = canAmiga,
+                                    enabled = canAmigaFilter,
                                 ) { set { s -> s.copy(mixer = s.mixer.copy(amigaFilter = it)) } }
                                 OptionRow(
                                     stringResource(R.string.xr_interpolation),
@@ -441,47 +442,49 @@ fun SettingsPanel() {
                                 ) { set { s -> s.copy(mixer = s.mixer.copy(modMode = it)) } }
                             }
                         }
-                        item {
-                            Section(stringResource(R.string.xr_section_sid)) {
-                                OptionRow(
-                                    stringResource(R.string.xr_chip),
-                                    listOf(
-                                        Option(stringResource(R.string.xr_chip_6581), "6581"),
-                                        Option(stringResource(R.string.xr_chip_8580), "8580"),
-                                    ),
-                                    settings.sid.model.toString(),
-                                ) { set { s -> s.copy(sid = s.sid.copy(model = it.toInt())) } }
-                                OptionRow(
-                                    stringResource(R.string.xr_video),
-                                    listOf(
-                                        Option(stringResource(R.string.xr_video_pal), "1"),
-                                        Option(stringResource(R.string.xr_video_ntsc), "0"),
-                                    ),
-                                    (settings.sid.videoStandard ?: 1).toString(),
-                                ) { set { s -> s.copy(sid = s.sid.copy(videoStandard = it.toInt())) } }
-                                OptionRow(
-                                    stringResource(R.string.xr_quality),
-                                    listOf(
-                                        Option(stringResource(R.string.xr_light), "light"),
-                                        Option(stringResource(R.string.xr_hq), "hq"),
-                                        Option(stringResource(R.string.xr_sinc), "sinc"),
-                                    ),
-                                    settings.sid.quality,
-                                ) { set { s -> s.copy(sid = s.sid.copy(quality = it)) } }
-                                OptionRow(
-                                    stringResource(R.string.xr_channels),
-                                    listOf(
-                                        Option(stringResource(R.string.xr_mono), "0"),
-                                        Option(stringResource(R.string.xr_stereo), "1"),
-                                        Option(stringResource(R.string.xr_narrow), "3"),
-                                    ),
-                                    settings.sid.stereo.toString(),
-                                ) { set { s -> s.copy(sid = s.sid.copy(stereo = it.toInt())) } }
-                                StepperRow(stringResource(R.string.xr_volume), "${settings.sid.volume}") { step ->
-                                    set { s ->
-                                        s.copy(
-                                            sid = s.sid.copy(volume = (s.sid.volume + (step * 16).toInt()).coerceIn(0, 255)),
-                                        )
+                        if (playback.loaded && playback.format.equals("sid", ignoreCase = true)) {
+                            item {
+                                Section(stringResource(R.string.xr_section_sid)) {
+                                    OptionRow(
+                                        stringResource(R.string.xr_chip),
+                                        listOf(
+                                            Option(stringResource(R.string.xr_chip_6581), "6581"),
+                                            Option(stringResource(R.string.xr_chip_8580), "8580"),
+                                        ),
+                                        settings.sid.model.toString(),
+                                    ) { set { s -> s.copy(sid = s.sid.copy(model = it.toInt())) } }
+                                    OptionRow(
+                                        stringResource(R.string.xr_video),
+                                        listOf(
+                                            Option(stringResource(R.string.xr_video_pal), "1"),
+                                            Option(stringResource(R.string.xr_video_ntsc), "0"),
+                                        ),
+                                        (settings.sid.videoStandard ?: 1).toString(),
+                                    ) { set { s -> s.copy(sid = s.sid.copy(videoStandard = it.toInt())) } }
+                                    OptionRow(
+                                        stringResource(R.string.xr_quality),
+                                        listOf(
+                                            Option(stringResource(R.string.xr_light), "light"),
+                                            Option(stringResource(R.string.xr_hq), "hq"),
+                                            Option(stringResource(R.string.xr_sinc), "sinc"),
+                                        ),
+                                        settings.sid.quality,
+                                    ) { set { s -> s.copy(sid = s.sid.copy(quality = it)) } }
+                                    OptionRow(
+                                        stringResource(R.string.xr_channels),
+                                        listOf(
+                                            Option(stringResource(R.string.xr_mono), "0"),
+                                            Option(stringResource(R.string.xr_stereo), "1"),
+                                            Option(stringResource(R.string.xr_narrow), "3"),
+                                        ),
+                                        settings.sid.stereo.toString(),
+                                    ) { set { s -> s.copy(sid = s.sid.copy(stereo = it.toInt())) } }
+                                    StepperRow(stringResource(R.string.xr_volume), "${settings.sid.volume}") { step ->
+                                        set { s ->
+                                            s.copy(
+                                                sid = s.sid.copy(volume = (s.sid.volume + (step * 16).toInt()).coerceIn(0, 255)),
+                                            )
+                                        }
                                     }
                                 }
                             }

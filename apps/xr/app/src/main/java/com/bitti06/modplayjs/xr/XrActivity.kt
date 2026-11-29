@@ -899,8 +899,10 @@ class XrActivity : AppSystemActivity(), XrHost {
                 systemManager.tryFindSystem<PlayerBodyAttachmentSystem>()?.tryGetLocalPlayerAvatarBody()
             }.getOrNull() ?: return null
         return try {
+            val head = body.head
+            if (head.id == 0L) return null
             val transform =
-                runCatching { body.head.getComponent<Transform>() }.getOrNull() ?: return null
+                runCatching { head.tryGetComponent<Transform>() }.getOrNull() ?: return null
             try {
                 val pose = transform.transform
                 Pose(
