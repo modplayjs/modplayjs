@@ -122,6 +122,34 @@ A VS deploy and a portal install use different signing certificates —
 uninstall one before switching to the other. Retail ↔ Dev Mode is a reboot
 away; apps run only in the mode they were installed in.
 
+## Remote play from Dev Mode
+
+The consumer Remote Play experience (Xbox app / xbox.com/remoteplay) does
+**not** work while the console sits in Dev Mode — stream provisioning fails
+against the Dev Mode shell (community-verified: connection times out at
+"WaitingForServerToRegister"; the same console streams fine in Retail Mode).
+The supported substitute is the developer game-streaming service
+(docs.xbox.com "Setting up your XBOX Development Kit for streaming" — the
+setup steps target Dev Mode consoles via Settings → System → Console Info →
+Developer Settings):
+
+1. Dev Home → **Streaming** tab → turn on **Direct Connect** (the service is
+   off by default and stops listening after every console restart).
+2. Client on the same network (or VPN), TCP+UDP port **9002** allowed to the
+   console.
+3. Open the Web Content Test Application at `xbox.com/play/dev-tools` and use
+   **IP Connect** (`https://.../ip-connect`, enter `<console-ip>:9002`) or
+   **Remote Connect** (internet; account selected under Dev Home → Streaming,
+   with Direct Connect turned **off** — it blocks Remote Connect while
+   listening). IP Connect wants a sandbox test account; Remote Connect uses
+   the signed-in account allowed in the kit's sandbox.
+4. The app running on the console appears in the browser — one remote stream
+   at a time (the most recent client wins audio+video).
+
+Note for latency-sensitive testing (the P0 audio checklist): the stream adds
+its own latency on top — validate audio sync locally over HDMI/headset, and
+use the stream for UI/functional checks away from the TV.
+
 ## Audio output on the console
 
 The app renders to the system default audio device (AudioGraph with default
