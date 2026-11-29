@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Shape verified verbatim against the Microsoft doc "Modernize your UWP app
+    with .NET and Native AOT" (learn.microsoft.com/windows/uwp/dotnet-native/
+    modernize-uwp-apps-with-dotnet, updated 2026-07-28): SDK-style UWP projects
+    use Microsoft.NET.Sdk with UseUwp, EnableMsixTooling, PublishAot and
+    DisableRuntimeMarshalling. The additions below the PropertyGroup are the
+    P0 content: engine bundle, generated Assets, and the fetched ChakraCore.dll.
+
+    If you create the project from Visual Studio 2026's "Blank UWP App"
+    template instead, keep the template's project file and merge these
+    properties and items into it (the README lists exactly which).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <UseUwp>true</UseUwp>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <PublishAot>true</PublishAot>
+    <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Platforms>x64</Platforms>
+    <RootNamespace>ModplayXbox</RootNamespace>
+    <AssemblyName>ModplayXbox</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The engine: esbuild IIFE built by `npm run build:engine` in apps/xbox. -->
+    <Content Include="engine\engine.js" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Generated logo set (apps/xbox/README.md explains the sizes). -->
+    <Content Include="Assets\**\*.png" />
+    <!-- ChakraCore 1.11.24 x64, fetched and SHA256-verified by
+         scripts/fetch-chakracore.mjs (gitignored third_party/). -->
+    <Content Include="..\..\third_party\chakracore\bin\ChakraCore.dll" Link="ChakraCore.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,3 @@
+# ChakraCore binaries/headers, fetched by scripts/fetch-chakracore.mjs
+# (same policy as the Android V8 prebuilt: /build/ at the repo root).
+/third_party/

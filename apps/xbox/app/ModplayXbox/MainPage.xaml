@@ -1,0 +1,56 @@
+<Page
+    x:Class="ModplayXbox.MainPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ModplayXbox"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+    <ScrollViewer>
+        <StackPanel Margin="48" Spacing="16" MaxWidth="900" HorizontalAlignment="Left">
+            <TextBlock Text="modplayjs" FontSize="40" FontWeight="Bold" />
+            <TextBlock Text="Xbox — offline tracker player (ChakraCore engine host + AudioGraph PCM output)" FontSize="18" Opacity="0.8" />
+            <TextBlock x:Name="TitleText" Text="no module loaded" FontSize="24" FontWeight="SemiBold" />
+            <TextBlock x:Name="InfoText" Text="Open a module from the file picker or a USB drive." FontSize="14" Opacity="0.7" />
+            <TextBlock x:Name="StatusText" Text="starting…" FontSize="16" />
+            <Slider x:Name="SeekBar" Minimum="0" Maximum="1" StepFrequency="1" ValueChanged="OnSeekValueChanged" />
+            <TextBlock x:Name="PositionText" Text="" FontSize="16" />
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button x:Name="PickButton" Content="Open module…" Click="OnPickClick" />
+                <Button x:Name="PlayButton" Content="Play" Click="OnPlayClick" />
+                <Button x:Name="PauseButton" Content="Pause" Click="OnPauseClick" />
+                <Button x:Name="StopButton" Content="Stop" Click="OnStopClick" />
+                <Button x:Name="PatternButton" Content="Pattern view" Click="OnPatternClick" />
+            </StackPanel>
+
+            <TextBlock Text="Library (USB)" FontSize="20" FontWeight="SemiBold" />
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button x:Name="RescanButton" Content="Rescan" Click="OnRescanClick" />
+                <TextBlock x:Name="LibraryStatus" Text="no USB drives scanned" VerticalAlignment="Center" Opacity="0.7" />
+            </StackPanel>
+            <ListView x:Name="LibraryList"
+                      Height="280"
+                      IsItemClickEnabled="True"
+                      ItemClick="OnLibraryItemClick">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="local:LibraryEntry">
+                        <StackPanel>
+                            <TextBlock Text="{x:Bind DisplayName}" FontSize="16" />
+                            <TextBlock Text="{x:Bind Folder}" FontSize="12" Opacity="0.7" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+
+            <TextBlock Text="Pattern" FontSize="20" FontWeight="SemiBold" />
+            <ListView x:Name="PatternList"
+                      Height="280"
+                      Visibility="Collapsed">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                        <TextBlock Text="{x:Bind}" FontFamily="Consolas" FontSize="13" />
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

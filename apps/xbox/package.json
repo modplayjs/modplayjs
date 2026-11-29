@@ -1,0 +1,16 @@
+{
+  "name": "@modplayjs/xbox",
+  "private": true,
+  "license": "BSD-3-Clause",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build:engine": "esbuild ../android/engine/src/engine-monolith.ts --bundle --format=iife --target=es2022 --platform=neutral --legal-comments=none --outfile=app/ModplayXbox/engine/engine.js",
+    "fetch:chakracore": "node scripts/fetch-chakracore.mjs",
+    "typecheck": "tsc -p ../android/engine/tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

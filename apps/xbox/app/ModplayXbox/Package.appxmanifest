@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Every schema-critical element below is verified against Microsoft docs; see
+  apps/xbox/README.md "Verified surface" for the citations:
+    - uap3:Capability backgroundMediaPlayback XML is copied verbatim from
+      learn.microsoft.com/windows/uwp/audio-video-camera/background-audio
+    - TargetDeviceFamily Name="Windows.Xbox" + MinVersion rule from the
+      manifest schema docs ("the MinVersion must be set to at least
+      10.0.14393.0"); 10.0.19041.0 matches the csproj's TargetPlatformMinVersion
+    - uap:FileTypeAssociation / uap:SupportedFileTypes / uap:FileType from the
+      uap manifest schema pages
+    - uap:Capability removableStorage from the app capability declarations:
+      "programmatic access to files on removable storage ... filtered to the
+      file-type associations declared in the package manifest"
+    - uap:VisualElements required attributes from the uap schema page
+  Visual Studio validates this manifest at build time (MakeAppx schema check).
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  IgnorableNamespaces="uap uap3">
+
+  <!-- Publisher must match the package's signing certificate. Visual Studio's
+       packaging wizard generates a test certificate and rewrites this. -->
+  <Identity Name="ModplayXbox" Publisher="CN=ModplayjsDev" Version="0.1.0.0" />
+
+  <Properties>
+    <DisplayName>Modplay Xbox</DisplayName>
+    <PublisherDisplayName>modplayjs</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Xbox" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-US" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="ModplayXbox.App">
+      <uap:VisualElements
+        DisplayName="Modplay Xbox"
+        Description="Tracker music player (modplayjs) for Xbox"
+        BackgroundColor="#1B2838"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png"
+        AppListEntry="default">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+        <uap:SplashScreen BackgroundColor="#1B2838" Image="Assets\SplashScreen.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- USB access through removableStorage is filtered to these types;
+             same list as the FileOpenPicker in MainPage.xaml.cs. -->
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="modplaymodules">
+            <uap:DisplayName>modplayjs module</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.mod</uap:FileType>
+              <uap:FileType>.s3m</uap:FileType>
+              <uap:FileType>.xm</uap:FileType>
+              <uap:FileType>.it</uap:FileType>
+              <uap:FileType>.mtm</uap:FileType>
+              <uap:FileType>.stm</uap:FileType>
+              <uap:FileType>.669</uap:FileType>
+              <uap:FileType>.med</uap:FileType>
+              <uap:FileType>.mo3</uap:FileType>
+              <uap:FileType>.fc13</uap:FileType>
+              <uap:FileType>.fc14</uap:FileType>
+              <uap:FileType>.sid</uap:FileType>
+              <uap:FileType>.wav</uap:FileType>
+              <uap:FileType>.mp3</uap:FileType>
+              <uap:FileType>.ogg</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- Capability elements before uap/device capabilities (capability docs).
+         No internetClient: the app is 100% offline — engine.js, ChakraCore.dll
+         and the assets ship in the package, and the library comes from the
+         file picker / USB drive. -->
+    <!-- Programmatic USB access, filtered to the file types above. The file
+         picker works without any capability; this one is for the P1 library
+         scanner (app capability declarations). -->
+    <uap:Capability Name="removableStorage" />
+    <!-- Background audio: keeps audio playing in the background and extends
+         app lifetime while playing (app capability declarations); MediaPlayer's
+         CommandManager gives SMTC/Xbox Guide integration automatically. -->
+    <uap3:Capability Name="backgroundMediaPlayback" />
+  </Capabilities>
+</Package>
