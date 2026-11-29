@@ -276,10 +276,10 @@ function buildCapabilities() {
     seekable: loaded && durationMs() > 0,
     patternView: tracker,
     mixer: tracker,
-    // Paula mode and the A500 LED filter only engage for genuine 4-channel
-    // Amiga MODs (ModuleData.isAmigaMod === true); everything else bypasses
-    // to the plain mixer path.
-    mixerMode: tracker && mod.isAmigaMod === true,
+    // XMP and OpenMPT modes apply to all tracker formats; Paula mode and the
+    // A500 LED filter only engage for genuine 4-channel Amiga MODs
+    // (ModuleData.isAmigaMod === true).
+    mixerMode: tracker,
     amigaFilter: tracker && mod.isAmigaMod === true,
     panSeparation: tracker && (settings.mixer.layout === "panned" || settings.mixer.layout === "spatial3d"),
     sidPanel: sid,
@@ -589,13 +589,14 @@ function command(json) {
       if (!isStreamed()) core.setTempoFactor(settings.transport.tempoFactor);
       break;
     case "setSampleRate": {
-      const v = n(c.value);
-      if (v > 0) sampleRate = v;
-      settings.transport.sampleRate = v > 0 ? v : null;
+      const v2 = n(c.value);
+      if (v2 > 0) sampleRate = v2;
+      settings.transport.sampleRate = v2 > 0 ? v2 : null;
       break;
     }
     case "setMixerMode":
-      settings.mixer.mode = s(c.value) === "paula" ? "paula" : "libxmp";
+      const v = s(c.value);
+      settings.mixer.mode = v === "paula" ? "paula" : v === "openmpt" ? "openmpt" : "libxmp";
       mixer.configure({ ...settings.mixer });
       break;
     case "setMixerLayout":
@@ -632,8 +633,8 @@ function command(json) {
       if (isSid()) restartSid();
       break;
     case "setSidVideo": {
-      const v = c.value;
-      settings.sid.videoStandard = v === null ? null : n(v) === 1 ? 1 : 0;
+      const v2 = c.value;
+      settings.sid.videoStandard = v2 === null ? null : n(v2) === 1 ? 1 : 0;
       if (isSid()) restartSid();
       break;
     }

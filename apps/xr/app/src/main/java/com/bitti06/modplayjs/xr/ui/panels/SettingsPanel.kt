@@ -391,12 +391,17 @@ fun SettingsPanel() {
                                 val canMixerMode = !playback.loaded || playback.canMixerMode
                                 val canAmigaFilter = canAmiga && settings.mixer.mode == "paula"
                                 val canModMode = !playback.loaded || (playback.canMixer && playback.format.equals("mod", ignoreCase = true))
+                                val modeOptions =
+                                    buildList {
+                                        add(Option(stringResource(R.string.xr_mixer_xmp), "libxmp"))
+                                        add(Option("OpenMPT", "openmpt"))
+                                        if (canAmiga) {
+                                            add(Option(stringResource(R.string.xr_mixer_paula), "paula"))
+                                        }
+                                    }
                                 OptionRow(
                                     stringResource(R.string.xr_mode),
-                                    listOf(
-                                        Option(stringResource(R.string.xr_mixer_xmp), "libxmp"),
-                                        Option(stringResource(R.string.xr_mixer_paula), "paula"),
-                                    ),
+                                    modeOptions,
                                     settings.mixer.mode,
                                     enabled = canMixerMode,
                                 ) { set { s -> s.copy(mixer = s.mixer.copy(mode = it)) } }
@@ -417,7 +422,7 @@ fun SettingsPanel() {
                                         Option(stringResource(R.string.xr_interp_sinc), "2"),
                                     ),
                                     settings.transport.interpolation.toString(),
-                                    enabled = canMixer,
+                                    enabled = canMixer && settings.mixer.mode == "libxmp",
                                 ) { set { s -> s.copy(transport = s.transport.copy(interpolation = it.toInt())) } }
                                 OptionRow(
                                     "Ramping",

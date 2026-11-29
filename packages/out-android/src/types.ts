@@ -16,7 +16,7 @@ export interface AndroidSettings {
     tempoFactor: number;
   };
   mixer: {
-    mode: 'libxmp' | 'paula';
+    mode: 'libxmp' | 'paula' | 'openmpt';
     layout: 'panned' | 'lrlr' | 'lrrl' | 'front180' | 'full360' | 'spatial3d';
     amigaFilter: 'a500' | 'a500led';
     amplify: number;

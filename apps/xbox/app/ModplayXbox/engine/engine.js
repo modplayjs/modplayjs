@@ -67247,12 +67247,13 @@
       for (let t = 0; t < ticks; t++) {
         this.renderTick(core2, buf32, ticksize);
         const shift = DOWNMIX_SHIFT - this.amplify;
+        const gain = this.mode === "openmpt" ? 1 / Math.sqrt(Math.max(4, mod.chn) / 4) / 32768 : 1 / 32768;
         for (let i = 0; i < ticksize * 2; i++) {
           let smp = buf32[i] >> shift;
           if (smp > LIM16_HI) smp = LIM16_HI;
           else if (smp < LIM16_LO) smp = LIM16_LO;
           const fi = t * ticksize * 2 + i;
-          if (fi < out.length) out[fi] = smp / 32768;
+          if (fi < out.length) out[fi] = smp * gain;
         }
       }
     }
@@ -67682,7 +67683,7 @@
       const stereo = (xxs.flags & SampleFlags.STEREO) !== 0;
       const chn = stereo ? 2 : 1;
       const useFilter = (vi.filter.a0 !== 0 || vi.filter.b0 !== 0 || vi.filter.b1 !== 0) && !(vi.filter.cutoff >= 254 && vi.filter.resonance === 0) && coreInterp > 0;
-      const family = coreInterp === 0 ? 0 : coreInterp === 2 ? 2 : 1;
+      const family = this.mode === "openmpt" ? 3 : coreInterp === 0 ? 0 : coreInterp === 2 ? 2 : 1;
       const filterActive = useFilter && family !== 0;
       const a0 = vi.filter.a0, b0 = vi.filter.b0, b1 = vi.filter.b1;
       let fl1 = vi.filter.l1, fl2 = vi.filter.l2;
@@ -67719,6 +67720,18 @@
           } else {
             smpR = smpL;
           }
+        } else if (family === 3) {
+          const phase = f >> SMIX_SHIFT - 8 & 255;
+          const base = phase << 3;
+          const sh = bits16 ? 14 : 6;
+          const conv8 = (idx) => {
+            const c2 = chn << 1;
+            const c3 = c2 + chn;
+            const c4 = chn << 2;
+            return SINC8_LUT[base] * (sptr[idx - c3] ?? 0) + SINC8_LUT[base + 1] * (sptr[idx - c2] ?? 0) + SINC8_LUT[base + 2] * (sptr[idx - chn] ?? 0) + SINC8_LUT[base + 3] * (sptr[idx] ?? 0) + SINC8_LUT[base + 4] * (sptr[idx + chn] ?? 0) + SINC8_LUT[base + 5] * (sptr[idx + c2] ?? 0) + SINC8_LUT[base + 6] * (sptr[idx + c3] ?? 0) + SINC8_LUT[base + 7] * (sptr[idx + c4] ?? 0) >> sh;
+          };
+          smpL = conv8(p);
+          smpR = stereo ? conv8(p + 1) : smpL;
         } else {
           const fIdx = f >> SPLINE_FRACSHIFT;
           const f2 = (fIdx & SPLINE_FRACMASK) >> 2;
@@ -67824,6 +67837,32 @@
   function createSoftMixerPlugin(options) {
     return new SoftMixer(options);
   }
+  var SINC8_LUT = (() => {
+    const phases = 256;
+    const taps = 8;
+    const half = 4;
+    const lut = new Int16Array(phases * taps);
+    const raw = new Float64Array(taps);
+    for (let p = 0; p < phases; p++) {
+      const frac = p / phases;
+      let sum = 0;
+      for (let t = 0; t < taps; t++) {
+        const x = t - 3 - frac;
+        const sinc = Math.abs(x) < 1e-9 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x);
+        const u = (x + half) / taps;
+        const win = u <= 0 || u >= 1 ? 0 : 0.42 - 0.5 * Math.cos(2 * Math.PI * u) + 0.08 * Math.cos(4 * Math.PI * u);
+        const v = sinc * win;
+        raw[t] = v;
+        sum += v;
+      }
+      const scale = sum !== 0 ? 16384 / sum : 16384;
+      const base = p * taps;
+      for (let t = 0; t < taps; t++) {
+        lut[base + t] = Math.round(raw[t] * scale);
+      }
+    }
+    return lut;
+  })();
 
   // ../../packages/stream-audio/src/adpcm.ts
   var IMA_STEP_TABLE = [
@@ -69629,10 +69668,10 @@
       seekable: loaded && durationMs() > 0,
       patternView: tracker,
       mixer: tracker,
-      // Paula mode and the A500 LED filter only engage for genuine 4-channel
-      // Amiga MODs (ModuleData.isAmigaMod === true); everything else bypasses
-      // to the plain mixer path.
-      mixerMode: tracker && mod.isAmigaMod === true,
+      // XMP and OpenMPT modes apply to all tracker formats; Paula mode and the
+      // A500 LED filter only engage for genuine 4-channel Amiga MODs
+      // (ModuleData.isAmigaMod === true).
+      mixerMode: tracker,
       amigaFilter: tracker && mod.isAmigaMod === true,
       panSeparation: tracker && (settings.mixer.layout === "panned" || settings.mixer.layout === "spatial3d"),
       sidPanel: sid,
@@ -69942,13 +69981,14 @@
         if (!isStreamed()) core.setTempoFactor(settings.transport.tempoFactor);
         break;
       case "setSampleRate": {
-        const v = n(c.value);
-        if (v > 0) sampleRate = v;
-        settings.transport.sampleRate = v > 0 ? v : null;
+        const v2 = n(c.value);
+        if (v2 > 0) sampleRate = v2;
+        settings.transport.sampleRate = v2 > 0 ? v2 : null;
         break;
       }
       case "setMixerMode":
-        settings.mixer.mode = s(c.value) === "paula" ? "paula" : "libxmp";
+        const v = s(c.value);
+        settings.mixer.mode = v === "paula" ? "paula" : v === "openmpt" ? "openmpt" : "libxmp";
         mixer.configure({ ...settings.mixer });
         break;
       case "setMixerLayout":
@@ -69985,8 +70025,8 @@
         if (isSid()) restartSid();
         break;
       case "setSidVideo": {
-        const v = c.value;
-        settings.sid.videoStandard = v === null ? null : n(v) === 1 ? 1 : 0;
+        const v2 = c.value;
+        settings.sid.videoStandard = v2 === null ? null : n(v2) === 1 ? 1 : 0;
         if (isSid()) restartSid();
         break;
       }

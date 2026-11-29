@@ -107,7 +107,7 @@ export interface SoftMixerOptions {
    *    mono 8-bit sources — other voices are skipped, exactly like the C
    *    NULL entries in libxmp_a500_mixers[].
    */
-  mode?: 'libxmp' | 'paula';
+  mode?: 'libxmp' | 'paula' | 'openmpt';
   /**
    * Output channel layout:
    *  - `'panned'` (default): module pans (libxmp semantics).
@@ -324,7 +324,7 @@ export class SoftMixer implements DspPlugin {
   /** libxmp XMP_PLAYER_AMPLIFY (s.amplify, DEFAULT_AMPLIFY = 1). */
   amplify = DEFAULT_AMPLIFY;
   /** Runtime-safe mode/layout mirrors (set via configure()). */
-  mode: 'libxmp' | 'paula' = 'libxmp';
+  mode: 'libxmp' | 'paula' | 'openmpt' = 'libxmp';
   layout: 'panned' | 'lrlr' | 'lrrl' | 'front180' | 'full360' | 'spatial3d' = 'panned';
   amigaFilter: 'off' | 'a500' | 'a500led' = 'a500';
   ramping: 'off' | 'normal' | 'sensitive' = 'normal';
@@ -432,13 +432,19 @@ export class SoftMixer implements DspPlugin {
       this.renderTick(core, buf32, ticksize);
 
       // downmix_int_16bit (mixer.c:106-131): shift = DOWNMIX_SHIFT - amp.
+      // OpenMPT mode adds channel-count headroom scaling to avoid clipping on
+      // dense multi-channel modules (4ch = 1.0, 6ch = 0.816, 8ch = 0.707, ...).
       const shift = DOWNMIX_SHIFT - this.amplify;
+      const gain =
+        this.mode === 'openmpt'
+          ? (1 / Math.sqrt(Math.max(4, mod.chn) / 4)) / 32768
+          : 1 / 32768;
       for (let i = 0; i < ticksize * 2; i++) {
         let smp = buf32[i]! >> shift;
         if (smp > LIM16_HI) smp = LIM16_HI;
         else if (smp < LIM16_LO) smp = LIM16_LO;
         const fi = t * ticksize * 2 + i;
-        if (fi < out.length) out[fi] = smp / 32768;
+        if (fi < out.length) out[fi] = smp * gain;
       }
     }
   }
@@ -1063,7 +1069,8 @@ export class SoftMixer implements DspPlugin {
       (vi.filter.a0 !== 0 || vi.filter.b0 !== 0 || vi.filter.b1 !== 0) &&
       !(vi.filter.cutoff >= 0xfe && vi.filter.resonance === 0) &&
       coreInterp > 0;
-    const family = coreInterp === 0 ? 0 : coreInterp === 2 ? 2 : 1;
+    const family =
+      this.mode === 'openmpt' ? 3 : coreInterp === 0 ? 0 : coreInterp === 2 ? 2 : 1;
     const filterActive = useFilter && family !== 0;
 
     const a0 = vi.filter.a0, b0 = vi.filter.b0, b1 = vi.filter.b1;
@@ -1110,6 +1117,28 @@ export class SoftMixer implements DspPlugin {
         } else {
           smpR = smpL;
         }
+      } else if (family === 3) {
+        // OpenMPT-style 8-tap Blackman-windowed sinc (256 phases, 14-bit fixed).
+        const phase = (f >> (SMIX_SHIFT - 8)) & 255;
+        const base = phase << 3;
+        const sh = bits16 ? 14 : 6;
+        const conv8 = (idx: number): number => {
+          const c2 = chn << 1;
+          const c3 = c2 + chn;
+          const c4 = chn << 2;
+          return (
+            SINC8_LUT[base]! * (sptr[idx - c3] ?? 0) +
+            SINC8_LUT[base + 1]! * (sptr[idx - c2] ?? 0) +
+            SINC8_LUT[base + 2]! * (sptr[idx - chn] ?? 0) +
+            SINC8_LUT[base + 3]! * (sptr[idx] ?? 0) +
+            SINC8_LUT[base + 4]! * (sptr[idx + chn] ?? 0) +
+            SINC8_LUT[base + 5]! * (sptr[idx + c2] ?? 0) +
+            SINC8_LUT[base + 6]! * (sptr[idx + c3] ?? 0) +
+            SINC8_LUT[base + 7]! * (sptr[idx + c4] ?? 0)
+          ) >> sh;
+        };
+        smpL = conv8(p);
+        smpR = stereo ? conv8(p + 1) : smpL;
       } else {
         // SPLINE_8BIT/16BIT (mix_all.c:73-88).
         const fIdx = f >> SPLINE_FRACSHIFT;
@@ -1265,4 +1294,38 @@ export function createSoftMixerPlugin(options?: SoftMixerOptions): DspPlugin {
 }
 
 /** Raw Paula state introspection for players/tools. */
+/**
+ * 8-tap Blackman-windowed sinc table (256 fractional phases, 14-bit fixed
+ * point, DC-normalized per phase) for `mode = 'openmpt'`.
+ */
+const SINC8_LUT: Int16Array = (() => {
+  const phases = 256;
+  const taps = 8;
+  const half = 4;
+  const lut = new Int16Array(phases * taps);
+  const raw = new Float64Array(taps);
+  for (let p = 0; p < phases; p++) {
+    const frac = p / phases;
+    let sum = 0;
+    for (let t = 0; t < taps; t++) {
+      const x = (t - 3) - frac; // tap 3 = pos 0, tap 4 = pos +1
+      const sinc = Math.abs(x) < 1e-9 ? 1.0 : Math.sin(Math.PI * x) / (Math.PI * x);
+      const u = (x + half) / taps; // [0, 1]
+      const win =
+        u <= 0 || u >= 1
+          ? 0
+          : 0.42 - 0.5 * Math.cos(2 * Math.PI * u) + 0.08 * Math.cos(4 * Math.PI * u);
+      const v = sinc * win;
+      raw[t] = v;
+      sum += v;
+    }
+    const scale = sum !== 0 ? 16384 / sum : 16384;
+    const base = p * taps;
+    for (let t = 0; t < taps; t++) {
+      lut[base + t] = Math.round(raw[t]! * scale);
+    }
+  }
+  return lut;
+})();
+
 export { PaulaState, PAULA_HZ, MINIMUM_INTERVAL, BLEP_SIZE } from './paula.js';

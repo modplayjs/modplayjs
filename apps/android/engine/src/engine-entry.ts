@@ -347,10 +347,10 @@ function buildCapabilities(): AndroidCapabilities {
     seekable: loaded && durationMs() > 0,
     patternView: tracker,
     mixer: tracker,
-    // Paula mode and the A500 LED filter only engage for genuine 4-channel
-    // Amiga MODs (ModuleData.isAmigaMod === true); everything else bypasses
-    // to the plain mixer path.
-    mixerMode: tracker && mod.isAmigaMod === true,
+    // XMP and OpenMPT modes apply to all tracker formats; Paula mode and the
+    // A500 LED filter only engage for genuine 4-channel Amiga MODs
+    // (ModuleData.isAmigaMod === true).
+    mixerMode: tracker,
     amigaFilter: tracker && mod.isAmigaMod === true,
     panSeparation: tracker && (settings.mixer.layout === 'panned' || settings.mixer.layout === 'spatial3d'),
     sidPanel: sid,
@@ -710,7 +710,8 @@ function command(json: string): string {
       break;
     }
     case 'setMixerMode':
-      settings.mixer.mode = s(c.value) === 'paula' ? 'paula' : 'libxmp';
+      const v = s(c.value);
+      settings.mixer.mode = v === 'paula' ? 'paula' : v === 'openmpt' ? 'openmpt' : 'libxmp';
       mixer.configure({ ...settings.mixer });
       break;
     case 'setMixerLayout':
