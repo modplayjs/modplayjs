@@ -4859,7 +4859,7 @@
   }
   function exFilterAmiga(core2, fxp) {
     const mod = core2.module;
-    if (mod.readEventType === 0 && mod.periodType === 1) {
+    if (mod.isAmigaMod === true && core2.getAmigaFilter() !== "off") {
       core2.ctx.p.filter = fxp & 1 ? 0 : 1;
     }
   }
@@ -7039,6 +7039,53 @@
         }
       };
     }
+    _modMode = "auto";
+    /** Amiga output-filter user setting ('off' = full bypass). The softmixer
+     *  mirrors its amigaFilter option here via setAmigaFilter. */
+    _amigaFilter = "a500";
+    _autoModFields = null;
+    setModMode(mode) {
+      this._modMode = mode;
+      this.applyModMode();
+    }
+    applyModMode() {
+      const mod = this._module;
+      if (!mod || mod.format !== "mod") return;
+      if (this._modMode === "auto") {
+        const a = this._autoModFields;
+        if (a) {
+          mod.c4rate = a.c4rate;
+          mod.quirks = a.quirks;
+          mod.flowMode = a.flowMode;
+          mod.readEventType = a.readEventType;
+          mod.periodType = a.periodType;
+        }
+        return;
+      }
+      switch (this._modMode) {
+        case "protracker":
+          mod.c4rate = 8287;
+          mod.quirks = Quirk.PROTRACK;
+          mod.flowMode = FLOW_MODE_GENERIC;
+          mod.readEventType = ReadEventType.MOD;
+          mod.periodType = PeriodType.MODRNG;
+          break;
+        case "noisetracker":
+          mod.c4rate = 8287;
+          mod.quirks = Quirk.NOBPM;
+          mod.flowMode = FLOW_MODE_GENERIC;
+          mod.readEventType = ReadEventType.MOD;
+          mod.periodType = PeriodType.MODRNG;
+          break;
+        case "ft2":
+          mod.c4rate = 8363;
+          mod.quirks = Quirk.FT2BUGS | Quirk.FINEFX | Quirk.ENVFADE;
+          mod.flowMode = FLOW_MODE_GENERIC;
+          mod.readEventType = ReadEventType.FT2;
+          mod.periodType = PeriodType.AMIGA;
+          break;
+      }
+    }
     // ------------------------------------------------------------------
     // loading
     // ------------------------------------------------------------------
@@ -7142,6 +7189,14 @@
             break;
         }
       }
+      this._autoModFields = {
+        c4rate: mod.c4rate,
+        quirks: mod.quirks,
+        flowMode: mod.flowMode,
+        readEventType: mod.readEventType,
+        periodType: mod.periodType
+      };
+      if (this._modMode !== "auto") this.applyModMode();
       this._p.flags = quirkFlags;
       void md5;
       {
@@ -7219,6 +7274,7 @@
       }));
       keyInstruments(mod.instruments);
       this._module = mod;
+      this.applyAmigaFilterState();
       this._state = CoreState.LOADED;
     }
     // ------------------------------------------------------------------
@@ -7246,6 +7302,7 @@
         p.channel_vol[i] = 100;
         p.inject_event[i] = { ...EMPTY_EVENT };
       }
+      this.applyAmigaFilterState();
       this.virt.setChannelMute(p.channel_mute);
       if (this.skipInvalidOrders() < 0) {
         p.ord = 0;
@@ -7324,6 +7381,27 @@
     }
     getInterpolation() {
       return this._s.interp;
+    }
+    /** Set the Amiga output-filter mode: 'off' (full bypass), 'a500' (fixed
+     *  filter, LED off) or 'a500led' (LED low-pass on). Re-initializes
+     *  p.filter per the strict Amiga allowlist when the value changes. */
+    setAmigaFilter(mode) {
+      if (mode === this._amigaFilter) return;
+      this._amigaFilter = mode;
+      this.applyAmigaFilterState();
+    }
+    getAmigaFilter() {
+      return this._amigaFilter;
+    }
+    /**
+     * Strict Amiga filter wiring (module load/reset/setting change): p.filter
+     * (the LED filter state, toggled at runtime by E00/E01) starts per the
+     * user setting and is forced off outside the allowlist — non-Amiga
+     * modules and 'off' never filter.
+     */
+    applyAmigaFilterState() {
+      const mod = this._module;
+      this._p.filter = mod && mod.isAmigaMod === true && this._amigaFilter === "a500led" ? 1 : 0;
     }
     /**
      * Softmixer voice budget (xmp_set_player XMP_PLAYER_VOICES, control.c:506-508
@@ -8082,6 +8160,18 @@
     { magic: "NSMS", flag: 1, id: TrackerId.UNKNOWN, ch: 4 }
     /* in Kingdom.mod */
   ];
+  var AMIGA_MOD_MAGICS = /* @__PURE__ */ new Set([
+    "M.K.",
+    "M!K!",
+    "N.T.",
+    "FLT4",
+    "M&K!",
+    "FEST",
+    "LARD"
+  ]);
+  function isAmigaMagic(magic) {
+    return AMIGA_MOD_MAGICS.has(magic);
+  }
   function trackerIsVblank(id) {
     switch (id) {
       case TrackerId.NOISETRACKER:
@@ -8850,7 +8940,9 @@
       rrate: 250,
       c4rate,
       compare_vblank: compareVblank !== 0,
-      tracker: type
+      tracker: type,
+      // Strict Amiga allowlist: genuine 4-channel Amiga MODs only.
+      isAmigaMod: chn === 4 && isAmigaMagic(magic)
     };
     void ctx.sampleRate;
     void ctx.outputRate;
@@ -9077,8 +9169,12 @@
       rrate: 250,
       c4rate: C4_PAL_RATE,
       compare_vblank: false,
-      tracker: name
+      tracker: name,
       // pw_load.c:128 — mod->type = pw_format name
+      // Strict Amiga allowlist: pw_load enforces the M.K. magic exactly and
+      // chn = 4 — ProWizard depacks route here (pw-plugin.ts → loadDepackedMod)
+      // and qualify automatically.
+      isAmigaMod: true
     };
     void ctx.sampleRate;
     void ctx.outputRate;
@@ -9568,7 +9664,9 @@
       compare_vblank: false,
       tracker: `His Master's Noise (${magic})`,
       // hmn_load.c:208 set_type
-      extras: { kind: "hmn" }
+      extras: { kind: "hmn" },
+      // Strict Amiga allowlist: FEST / M&K! are genuine 4-channel Amiga MODs.
+      isAmigaMod: chn === 4 && isAmigaMagic(magic)
     };
     void ctx.sampleRate;
     void ctx.outputRate;
@@ -10039,7 +10137,9 @@
       compare_vblank: false,
       tracker: `${trackerName} ${magic}`,
       // flt_load.c:421 snprintf "%s %4.4s"; name already carries 1.2/1.3/AS
-      extras: amSynth ? { kind: "flt" } : { kind: "none" }
+      extras: amSynth ? { kind: "flt" } : { kind: "none" },
+      // Strict Amiga allowlist: FLT4 only (FLT8/FLTM are non-Amiga here).
+      isAmigaMod: chn === 4 && isAmigaMagic(magic)
     };
     void smp;
     void len;
@@ -15877,7 +15977,7 @@
     return s.replace(/ +$/, "");
   }
   function c669Test(bytes) {
-    if (bytes.length < 241) return false;
+    if (bytes.length < 497) return false;
     const id = bytes[0] << 8 | bytes[1];
     if (id !== 26982 && id !== 19022) return false;
     if (bytes[110] > 64) return false;
@@ -15912,7 +16012,6 @@
     const nop = u8();
     if (nos > 64 || nop > 128) throw new ParseError("669: bad sample/pattern count");
     const loop = u8();
-    void loop;
     const order = raw(128);
     const speed = raw(128);
     const pbrkTable = raw(128);
@@ -15921,7 +16020,7 @@
     const pat = nop;
     let len = 0;
     for (let i = 0; i < 128; i++) {
-      if (order[i] > nop) break;
+      if (order[i] >= nop) break;
       len = i + 1;
     }
     const xxo = [];
@@ -16051,7 +16150,7 @@
       pat,
       ins,
       len,
-      restart: 0,
+      restart: loop < len ? loop : 0,
       xxo,
       channels: chan,
       patterns,
@@ -17419,6 +17518,7 @@
       this.bytes = bytes;
       this.pos = start;
     }
+    bytes;
     pos;
     get length() {
       return this.bytes.length;
@@ -18965,6 +19065,7 @@
     constructor(mem) {
       this.mem = mem;
     }
+    mem;
     nbnum = 0;
     getNibble() {
       const mloc = this.nbnum >> 1;
@@ -19418,6 +19519,7 @@
       this.bytes = bytes;
       this.pos = pos;
     }
+    bytes;
     hasNibble = false;
     value = 0;
     pos;
@@ -20567,7 +20669,10 @@
       rrate: 250,
       c4rate: C4_PAL_RATE,
       compare_vblank: false,
-      tracker: modtype
+      tracker: modtype,
+      // Strict Amiga allowlist, rule 1: legacy 15-sample Soundtracker MOD
+      // (no 4-byte magic signature at offset 1080) is a genuine Amiga module.
+      isAmigaMod: true
     };
     void ctx.sampleRate;
     void ctx.outputRate;
@@ -47425,7 +47530,7 @@
   function cRSID_createSIDchip(C64, SID, model, channel, baseaddress) {
     SID.ChipModel = model;
     SID.Channel = channel;
-    if (baseaddress >= 54272 && (baseaddress < 55296 || 56832 <= baseaddress && baseaddress <= 57312)) {
+    if ((baseaddress & 31) === 0 && baseaddress >= 54272 && (baseaddress < 55296 || 56832 <= baseaddress && baseaddress <= 57312)) {
       SID.BaseAddress = baseaddress;
       SID.BasePtr = baseaddress;
       SID.BasePtrRD = baseaddress;
@@ -49596,8 +49701,20 @@
     cRSID_setSIDmodels();
     if (h.Version !== CRSID_FILEVERSION_WEBSID) {
       cRSID_C64.SID[1].Channel = 1 /* CRSID_CHANNEL_LEFT */;
-      cRSID_createSIDchip(cRSID_C64, cRSID_C64.SID[2], cRSID_C64.SID[2].ChipModel, 2 /* CRSID_CHANNEL_RIGHT */, 53248 + h.SID2baseAddress * 16);
-      cRSID_createSIDchip(cRSID_C64, cRSID_C64.SID[3], cRSID_C64.SID[3].ChipModel, 3 /* CRSID_CHANNEL_BOTH */, 53248 + h.SID3baseAddress * 16);
+      cRSID_createSIDchip(
+        cRSID_C64,
+        cRSID_C64.SID[2],
+        cRSID_C64.SID[2].ChipModel,
+        2 /* CRSID_CHANNEL_RIGHT */,
+        h.Version >= 3 && h.SID2baseAddress >= 66 ? 53248 + h.SID2baseAddress * 16 : 0
+      );
+      cRSID_createSIDchip(
+        cRSID_C64,
+        cRSID_C64.SID[3],
+        cRSID_C64.SID[3].ChipModel,
+        3 /* CRSID_CHANNEL_BOTH */,
+        h.Version >= 4 && h.SID3baseAddress >= 66 ? 53248 + h.SID3baseAddress * 16 : 0
+      );
       cRSID_C64.SID[4].BaseAddress = 0;
       cRSID_C64.SID[4].BasePtr = cRSID_C64.SID[4].BasePtrRD = 65792 /* CRSID_SID_SAFE_ADDRESS */;
     } else {
@@ -49728,8 +49845,10 @@
   function cRSID_decodeSIDheader(filedata) {
     const be16 = (o) => filedata[o] << 8 | filedata[o + 1];
     const magic = String.fromCharCode(filedata[0], filedata[1], filedata[2], filedata[3]);
-    const version = filedata[5];
-    const headerSize = filedata[7];
+    const version = be16(4);
+    const headerSize = be16(6);
+    const hasV2 = version >= 2 && filedata.length >= 124;
+    const hasV4Ext = version >= 4 && filedata.length >= 128;
     return {
       MagicString: magic,
       Version: version,
@@ -49742,24 +49861,24 @@
       // if 0 play-routine-call is set by the initializer
       SubtuneAmount: be16(14),
       // 1..256
-      DefaultSubtune: filedata[17],
+      DefaultSubtune: be16(16),
       // 1..256 (optional, defaults to 1)
       SubtuneTimeSources: (filedata[18] << 24 | filedata[19] << 16 | filedata[20] << 8 | filedata[21]) >>> 0,
       Title: latin1(filedata, 22, 32),
       Author: latin1(filedata, 54, 32),
       ReleaseInfo: latin1(filedata, 86, 32),
-      ModelFormatStandardH: filedata[118],
-      ModelFormatStandard: filedata[119],
-      RelocStartPage: filedata[120],
-      RelocFreePages: filedata[121],
-      SID2baseAddress: filedata[122],
-      SID3baseAddress: filedata[123],
-      SID2flagsH: filedata[122],
-      SID2flagsL: filedata[123],
-      SID3flagsH: filedata[124],
-      SID3flagsL: filedata[125],
-      SID4baseAddress: filedata[126],
-      SID4flagsL: filedata[127]
+      ModelFormatStandardH: hasV2 ? filedata[118] : 0,
+      ModelFormatStandard: hasV2 ? filedata[119] : 0,
+      RelocStartPage: hasV2 ? filedata[120] : 0,
+      RelocFreePages: hasV2 ? filedata[121] : 0,
+      SID2baseAddress: hasV2 ? filedata[122] : 0,
+      SID3baseAddress: hasV2 ? filedata[123] : 0,
+      SID2flagsH: hasV2 ? filedata[122] : 0,
+      SID2flagsL: hasV2 ? filedata[123] : 0,
+      SID3flagsH: hasV4Ext ? filedata[124] : 0,
+      SID3flagsL: hasV4Ext ? filedata[125] : 0,
+      SID4baseAddress: hasV4Ext ? filedata[126] : 0,
+      SID4flagsL: hasV4Ext ? filedata[127] : 0
     };
   }
   function latin1(b, o, n) {
@@ -49788,6 +49907,7 @@
     cRSID.RealSIDmode = m[0] === "R" ? 1 : 0;
     cRSID_C64.RealSIDmode = cRSID.RealSIDmode;
     if (header.LoadAddress === 0) {
+      if (header.HeaderSize + 2 > filesize) return null;
       cRSID.LoadAddress = (filedata[header.HeaderSize + 1] << 8) + filedata[header.HeaderSize + 0] >>> 0;
       SIDdataOffset = header.HeaderSize + 2;
     } else {
@@ -49857,7 +49977,7 @@
     cRSID.PlaybackSpeed = 1;
     cRSID_setC64();
     cRSID_initC64(C64);
-    cRSID.InitAddress = SIDheader.InitAddress;
+    cRSID.InitAddress = SIDheader.InitAddress || (!cRSID.RealSIDmode ? cRSID.LoadAddress : 0);
     if (C64.RAMbank[1] === 55) {
       if (40960 <= cRSID.InitAddress && cRSID.InitAddress < 49152 || cRSID.LoadAddress < 49152 && cRSID.EndAddress >= 40960)
         C64.RAMbank[1] = 54;
@@ -50066,9 +50186,12 @@
   var SID_STUB_CHANNELS = 1;
   var SID_STUB_ROWS = 64;
   function cRSID_sidTest(bytes) {
-    if (bytes.length < 124) return false;
+    if (bytes.length < 118) return false;
     if (bytes[0] !== 80 && bytes[0] !== 82) return false;
-    return bytes[1] === 83 && bytes[2] === 73 && bytes[3] === 68;
+    if (bytes[1] !== 83 || bytes[2] !== 73 || bytes[3] !== 68) return false;
+    const version = bytes[4] << 8 | bytes[5];
+    if (version >= 2 && bytes.length < 124) return false;
+    return true;
   }
   function headerString(b, off) {
     let s = "";
@@ -50138,7 +50261,7 @@
       rrate: 250,
       c4rate: 8363,
       compare_vblank: false,
-      tracker: `cRSID (PSID v${header.Version})`,
+      tracker: `cRSID (${header.MagicString} v${header.Version})`,
       endless: true
       // SID tunes never end — playBuffer treats loop as infinite
     };
@@ -52487,7 +52610,9 @@
       if ((p.last_status & 128) === 0) return -1;
       p.buf--;
       status = p.last_status;
-    } else p.last_status = status;
+    } else {
+      p.last_status = status < 240 ? status : 0;
+    }
     if (p.message_array_size === p.message_count) {
       p.message_array_size += p.message_array_size === 0 ? 64 : p.message_array_size > 4096 ? 1024 : p.message_array_size;
       if (p.message_array_size < p.message_count + 1) return -1;
@@ -52495,6 +52620,7 @@
     evt = new TmlMessage();
     if (status === TML_SYSEX || status === TML_EOX) {
       const sysexlen = tml_readvariablelength(p, mem);
+      if (sysexlen < 0) return -1;
       p.buf += sysexlen;
       if (p.buf > p.buf_end) {
         p.buf = p.buf_end;
@@ -52505,7 +52631,7 @@
       const meta_type = tml_readbyte(p, mem);
       const buflen = tml_readvariablelength(p, mem);
       const metadata = p.buf;
-      if (meta_type < 0) return -1;
+      if (meta_type < 0 || buflen < 0) return -1;
       if (buflen > 0 && (p.buf += buflen) > p.buf_end) {
         p.buf = p.buf_end;
         return -1;
@@ -52576,7 +52702,7 @@
     if (midi_header[12] & 128) return messages.length ? messages[0] : null;
     num_tracks = midi_header[10] << 8 | midi_header[11];
     division = midi_header[12] << 8 | midi_header[13];
-    if (num_tracks <= 0 && division <= 0) return messages.length ? messages[0] : null;
+    if (num_tracks <= 0 || division <= 0) return messages.length ? messages[0] : null;
     const tracks = [];
     for (let i = 0; i !== num_tracks; i++) tracks.push({ Idx: 0, End: 0, Ticks: 0 });
     const tracksEnd = num_tracks;
@@ -52584,10 +52710,16 @@
       const t = tracks[ti];
       const track_header = new Uint8Array(8);
       if (read(track_header, 8) !== 8) break;
-      if (track_header[0] !== 77 || track_header[1] !== 84 || track_header[2] !== 114 || track_header[3] !== 107)
-        break;
-      const track_length = track_header[7] | track_header[6] << 8 | track_header[5] << 16 | track_header[4] << 24;
-      if (track_length < 0) break;
+      const track_length = (track_header[7] | track_header[6] << 8 | track_header[5] << 16 | track_header[4] << 24) >>> 0;
+      if (track_length > 2147483647) break;
+      if (track_header[0] !== 77 || track_header[1] !== 84 || track_header[2] !== 114 || track_header[3] !== 107) {
+        if (trackbufsize < track_length) {
+          trackbuf = new Uint8Array(trackbufsize = track_length);
+        }
+        if (read(trackbuf, track_length) !== track_length) break;
+        ti--;
+        continue;
+      }
       if (trackbufsize < track_length) {
         trackbuf = new Uint8Array(trackbufsize = track_length);
       }
@@ -52595,6 +52727,7 @@
       t.Idx = p.message_count;
       p.buf = 0;
       p.buf_end = track_length;
+      p.last_status = 0;
       for (; p.buf !== p.buf_end; ) {
         const type = tml_parsemessage(messages, p, trackbuf);
         if (type === TML_EOT || type < 0) break;
@@ -67035,6 +67168,7 @@
     mode = "libxmp";
     layout = "panned";
     amigaFilter = "a500";
+    ramping = "normal";
     bidirAdjust = 0;
     /** ticksize >> ANTICLICK_SHIFT — do_anticlick's tail length (:150). */
     dischargeFrames = 0;
@@ -67057,6 +67191,7 @@
       mode: "libxmp",
       layout: "panned",
       amigaFilter: "a500",
+      ramping: "normal",
       amplify: DEFAULT_AMPLIFY
     };
     constructor(options) {
@@ -67066,10 +67201,12 @@
       if (options?.mode !== void 0) this.opts.mode = options.mode;
       if (options?.layout !== void 0) this.opts.layout = options.layout;
       if (options?.amigaFilter !== void 0) this.opts.amigaFilter = options.amigaFilter;
+      if (options?.ramping !== void 0) this.opts.ramping = options.ramping;
       if (options?.amplify !== void 0 && options.amplify > 0) this.opts.amplify = options.amplify;
       this.mode = this.opts.mode;
       this.layout = this.opts.layout;
       this.amigaFilter = this.opts.amigaFilter;
+      this.ramping = this.opts.ramping;
       this.amplify = this.opts.amplify;
     }
     /** Runtime re-configuration (safe while stopped; applies next frame). */
@@ -67092,6 +67229,7 @@
     renderFrame(core2, out, ticks) {
       const mod = core2.module;
       const s = core2.ctx.s;
+      core2.setAmigaFilter(this.amigaFilter);
       coreInterp = s.interp;
       this.interp = s.interp;
       this.mvol = mod.mvol ?? 0;
@@ -67180,14 +67318,15 @@
         }
         const ld = newLoopData();
         initSampleWraparound(ld, xxs, vi, coreInterp);
-        let rampBudget = ticksize >> 3;
+        let rampBudget = this.ramping === "off" ? 0 : this.ramping === "sensitive" && vi.old_vl === 0 && vi.old_vr === 0 ? 0 : ticksize >> 3;
         const rampsize = rampBudget;
         const deltaL = rampsize > 0 ? Math.trunc((volL - vi.old_vl) / rampsize) : 0;
         const deltaR = rampsize > 0 ? Math.trunc((volR - vi.old_vr) / rampsize) : 0;
         let size = ticksize;
         let usmp = ticksize;
-        const paula = this.mode === "paula" ? this.paula[voc] ?? null : null;
-        const tabnum = this.amigaFilter === "a500led" ? BLEP_TABLE.A500_LED : BLEP_TABLE.A500;
+        const paulaOn = mod.isAmigaMod === true && this.amigaFilter !== "off";
+        const paula = this.mode === "paula" && paulaOn ? this.paula[voc] ?? null : null;
+        const tabnum = core2.ctx.p.filter !== 0 ? BLEP_TABLE.A500_LED : BLEP_TABLE.A500;
         while (size > 0) {
           const splitNoloop = vi.chn >= 0 && vi.chn < xcArr.length && xcArr[vi.chn].split !== 0;
           let samples;
@@ -69169,7 +69308,15 @@
       numVoices: 32,
       tempoFactor: 1
     },
-    mixer: { mode: "libxmp", layout: "panned", amigaFilter: "a500", amplify: 1, reflectPanels: false },
+    mixer: {
+      mode: "libxmp",
+      layout: "panned",
+      amigaFilter: "a500",
+      amplify: 1,
+      ramping: "normal",
+      modMode: "auto",
+      reflectPanels: false
+    },
     sid: { model: 0, videoStandard: null, quality: "light", stereo: 0, volume: 255 },
     playback: { repeat: "off", shuffle: false, autoAdvance: true, jamMode: false },
     view: {
@@ -69331,8 +69478,10 @@
       mode: settings.mixer.mode,
       layout: settings.mixer.layout,
       amigaFilter: settings.mixer.amigaFilter,
+      ramping: settings.mixer.ramping ?? "normal",
       amplify: settings.mixer.amplify
     });
+    core.setModMode?.(settings.mixer.modMode ?? "auto");
     mixer.spatial = spatialEnabled && !isSid();
     if (!isSid()) applyMutes();
   }
@@ -69704,12 +69853,11 @@
     const fx2 = event && (event.fxt || event.fxp) ? fxText(event.fxt, event.fxp) : "...";
     return `${note} ${ins} ${vol} ${fx2}`;
   }
-  function patternObject(order) {
+  function patternObject(patArg) {
     const mod = core.module;
-    const empty = { pattern: order, rows: 0, channels: 0, cells: [] };
+    const empty = { pattern: patArg, rows: 0, channels: 0, cells: [] };
     if (!mod) return empty;
-    const orderIndex = order >= 0 ? order : core.playState.ord;
-    const patIndex = mod.xxo[orderIndex] ?? orderIndex;
+    const patIndex = patArg >= 0 ? patArg : mod.xxo[core.playState.ord] ?? 0;
     const pat = mod.patterns[patIndex];
     if (!pat) return empty;
     const channels = mod.chn;
@@ -69719,7 +69867,7 @@
         cells[row * channels + ch] = cellText(pat.tracks[ch]?.event?.[row]);
       }
     }
-    return { pattern: orderIndex, rows: pat.rows, channels, cells };
+    return { pattern: patIndex, rows: pat.rows, channels, cells };
   }
   function playhead() {
     const mod = core.module;

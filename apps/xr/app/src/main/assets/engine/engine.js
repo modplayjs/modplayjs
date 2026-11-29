@@ -4859,7 +4859,7 @@
   }
   function exFilterAmiga(core2, fxp) {
     const mod = core2.module;
-    if (mod.readEventType === 0 && mod.periodType === 1) {
+    if (mod.isAmigaMod === true && core2.getAmigaFilter() !== "off") {
       core2.ctx.p.filter = fxp & 1 ? 0 : 1;
     }
   }
@@ -7040,6 +7040,9 @@
       };
     }
     _modMode = "auto";
+    /** Amiga output-filter user setting ('off' = full bypass). The softmixer
+     *  mirrors its amigaFilter option here via setAmigaFilter. */
+    _amigaFilter = "a500";
     _autoModFields = null;
     setModMode(mode) {
       this._modMode = mode;
@@ -7271,6 +7274,7 @@
       }));
       keyInstruments(mod.instruments);
       this._module = mod;
+      this.applyAmigaFilterState();
       this._state = CoreState.LOADED;
     }
     // ------------------------------------------------------------------
@@ -7298,6 +7302,7 @@
         p.channel_vol[i] = 100;
         p.inject_event[i] = { ...EMPTY_EVENT };
       }
+      this.applyAmigaFilterState();
       this.virt.setChannelMute(p.channel_mute);
       if (this.skipInvalidOrders() < 0) {
         p.ord = 0;
@@ -7376,6 +7381,27 @@
     }
     getInterpolation() {
       return this._s.interp;
+    }
+    /** Set the Amiga output-filter mode: 'off' (full bypass), 'a500' (fixed
+     *  filter, LED off) or 'a500led' (LED low-pass on). Re-initializes
+     *  p.filter per the strict Amiga allowlist when the value changes. */
+    setAmigaFilter(mode) {
+      if (mode === this._amigaFilter) return;
+      this._amigaFilter = mode;
+      this.applyAmigaFilterState();
+    }
+    getAmigaFilter() {
+      return this._amigaFilter;
+    }
+    /**
+     * Strict Amiga filter wiring (module load/reset/setting change): p.filter
+     * (the LED filter state, toggled at runtime by E00/E01) starts per the
+     * user setting and is forced off outside the allowlist — non-Amiga
+     * modules and 'off' never filter.
+     */
+    applyAmigaFilterState() {
+      const mod = this._module;
+      this._p.filter = mod && mod.isAmigaMod === true && this._amigaFilter === "a500led" ? 1 : 0;
     }
     /**
      * Softmixer voice budget (xmp_set_player XMP_PLAYER_VOICES, control.c:506-508
@@ -8134,6 +8160,18 @@
     { magic: "NSMS", flag: 1, id: TrackerId.UNKNOWN, ch: 4 }
     /* in Kingdom.mod */
   ];
+  var AMIGA_MOD_MAGICS = /* @__PURE__ */ new Set([
+    "M.K.",
+    "M!K!",
+    "N.T.",
+    "FLT4",
+    "M&K!",
+    "FEST",
+    "LARD"
+  ]);
+  function isAmigaMagic(magic) {
+    return AMIGA_MOD_MAGICS.has(magic);
+  }
   function trackerIsVblank(id) {
     switch (id) {
       case TrackerId.NOISETRACKER:
@@ -8902,7 +8940,9 @@
       rrate: 250,
       c4rate,
       compare_vblank: compareVblank !== 0,
-      tracker: type
+      tracker: type,
+      // Strict Amiga allowlist: genuine 4-channel Amiga MODs only.
+      isAmigaMod: chn === 4 && isAmigaMagic(magic)
     };
     void ctx.sampleRate;
     void ctx.outputRate;
@@ -9129,8 +9169,12 @@
       rrate: 250,
       c4rate: C4_PAL_RATE,
       compare_vblank: false,
-      tracker: name
+      tracker: name,
       // pw_load.c:128 — mod->type = pw_format name
+      // Strict Amiga allowlist: pw_load enforces the M.K. magic exactly and
+      // chn = 4 — ProWizard depacks route here (pw-plugin.ts → loadDepackedMod)
+      // and qualify automatically.
+      isAmigaMod: true
     };
     void ctx.sampleRate;
     void ctx.outputRate;
@@ -9620,7 +9664,9 @@
       compare_vblank: false,
       tracker: `His Master's Noise (${magic})`,
       // hmn_load.c:208 set_type
-      extras: { kind: "hmn" }
+      extras: { kind: "hmn" },
+      // Strict Amiga allowlist: FEST / M&K! are genuine 4-channel Amiga MODs.
+      isAmigaMod: chn === 4 && isAmigaMagic(magic)
     };
     void ctx.sampleRate;
     void ctx.outputRate;
@@ -10091,7 +10137,9 @@
       compare_vblank: false,
       tracker: `${trackerName} ${magic}`,
       // flt_load.c:421 snprintf "%s %4.4s"; name already carries 1.2/1.3/AS
-      extras: amSynth ? { kind: "flt" } : { kind: "none" }
+      extras: amSynth ? { kind: "flt" } : { kind: "none" },
+      // Strict Amiga allowlist: FLT4 only (FLT8/FLTM are non-Amiga here).
+      isAmigaMod: chn === 4 && isAmigaMagic(magic)
     };
     void smp;
     void len;
@@ -17470,6 +17518,7 @@
       this.bytes = bytes;
       this.pos = start;
     }
+    bytes;
     pos;
     get length() {
       return this.bytes.length;
@@ -19016,6 +19065,7 @@
     constructor(mem) {
       this.mem = mem;
     }
+    mem;
     nbnum = 0;
     getNibble() {
       const mloc = this.nbnum >> 1;
@@ -19469,6 +19519,7 @@
       this.bytes = bytes;
       this.pos = pos;
     }
+    bytes;
     hasNibble = false;
     value = 0;
     pos;
@@ -20618,7 +20669,10 @@
       rrate: 250,
       c4rate: C4_PAL_RATE,
       compare_vblank: false,
-      tracker: modtype
+      tracker: modtype,
+      // Strict Amiga allowlist, rule 1: legacy 15-sample Soundtracker MOD
+      // (no 4-byte magic signature at offset 1080) is a genuine Amiga module.
+      isAmigaMod: true
     };
     void ctx.sampleRate;
     void ctx.outputRate;
@@ -67175,6 +67229,7 @@
     renderFrame(core2, out, ticks) {
       const mod = core2.module;
       const s = core2.ctx.s;
+      core2.setAmigaFilter(this.amigaFilter);
       coreInterp = s.interp;
       this.interp = s.interp;
       this.mvol = mod.mvol ?? 0;
@@ -67269,8 +67324,9 @@
         const deltaR = rampsize > 0 ? Math.trunc((volR - vi.old_vr) / rampsize) : 0;
         let size = ticksize;
         let usmp = ticksize;
-        const paula = this.mode === "paula" ? this.paula[voc] ?? null : null;
-        const tabnum = this.amigaFilter === "a500led" ? BLEP_TABLE.A500_LED : BLEP_TABLE.A500;
+        const paulaOn = mod.isAmigaMod === true && this.amigaFilter !== "off";
+        const paula = this.mode === "paula" && paulaOn ? this.paula[voc] ?? null : null;
+        const tabnum = core2.ctx.p.filter !== 0 ? BLEP_TABLE.A500_LED : BLEP_TABLE.A500;
         while (size > 0) {
           const splitNoloop = vi.chn >= 0 && vi.chn < xcArr.length && xcArr[vi.chn].split !== 0;
           let samples;
@@ -69252,7 +69308,15 @@
       numVoices: 32,
       tempoFactor: 1
     },
-    mixer: { mode: "libxmp", layout: "panned", amigaFilter: "a500", amplify: 1, reflectPanels: false },
+    mixer: {
+      mode: "libxmp",
+      layout: "panned",
+      amigaFilter: "a500",
+      amplify: 1,
+      ramping: "normal",
+      modMode: "auto",
+      reflectPanels: false
+    },
     sid: { model: 0, videoStandard: null, quality: "light", stereo: 0, volume: 255 },
     playback: { repeat: "off", shuffle: false, autoAdvance: true, jamMode: false },
     view: {

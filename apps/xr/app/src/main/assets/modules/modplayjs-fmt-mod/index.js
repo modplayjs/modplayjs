@@ -70,6 +70,18 @@ var MOD_MAGIC = [
   { magic: "NSMS", flag: 1, id: TrackerId.UNKNOWN, ch: 4 }
   /* in Kingdom.mod */
 ];
+var AMIGA_MOD_MAGICS = /* @__PURE__ */ new Set([
+  "M.K.",
+  "M!K!",
+  "N.T.",
+  "FLT4",
+  "M&K!",
+  "FEST",
+  "LARD"
+]);
+function isAmigaMagic(magic) {
+  return AMIGA_MOD_MAGICS.has(magic);
+}
 function trackerIsVblank(id) {
   switch (id) {
     case TrackerId.NOISETRACKER:
@@ -838,7 +850,9 @@ function modLoad(bytes, ctx) {
     rrate: 250,
     c4rate,
     compare_vblank: compareVblank !== 0,
-    tracker: type
+    tracker: type,
+    // Strict Amiga allowlist: genuine 4-channel Amiga MODs only.
+    isAmigaMod: chn === 4 && isAmigaMagic(magic)
   };
   void ctx.sampleRate;
   void ctx.outputRate;
@@ -1073,8 +1087,12 @@ function loadDepackedMod(bytes, ctx, name) {
     rrate: 250,
     c4rate: C4_PAL_RATE2,
     compare_vblank: false,
-    tracker: name
+    tracker: name,
     // pw_load.c:128 — mod->type = pw_format name
+    // Strict Amiga allowlist: pw_load enforces the M.K. magic exactly and
+    // chn = 4 — ProWizard depacks route here (pw-plugin.ts → loadDepackedMod)
+    // and qualify automatically.
+    isAmigaMod: true
   };
   void ctx.sampleRate;
   void ctx.outputRate;
@@ -1617,7 +1635,9 @@ function hmnLoad(bytes, ctx) {
     compare_vblank: false,
     tracker: `His Master's Noise (${magic})`,
     // hmn_load.c:208 set_type
-    extras: { kind: "hmn" }
+    extras: { kind: "hmn" },
+    // Strict Amiga allowlist: FEST / M&K! are genuine 4-channel Amiga MODs.
+    isAmigaMod: chn === 4 && isAmigaMagic(magic)
   };
   void ctx.sampleRate;
   void ctx.outputRate;
@@ -2097,7 +2117,9 @@ function fltLoad(bytes, ctx) {
     compare_vblank: false,
     tracker: `${trackerName} ${magic}`,
     // flt_load.c:421 snprintf "%s %4.4s"; name already carries 1.2/1.3/AS
-    extras: amSynth ? { kind: "flt" } : { kind: "none" }
+    extras: amSynth ? { kind: "flt" } : { kind: "none" },
+    // Strict Amiga allowlist: FLT4 only (FLT8/FLTM are non-Amiga here).
+    isAmigaMod: chn === 4 && isAmigaMagic(magic)
   };
   void smp;
   void len;
@@ -2276,6 +2298,7 @@ var hmnPlugin = {
   }
 };
 export {
+  AMIGA_MOD_MAGICS,
   TrackerId,
   decodeEvent,
   fltLoad,
@@ -2284,6 +2307,7 @@ export {
   hmnLoad,
   hmnPlugin,
   hmnTest,
+  isAmigaMagic,
   isModRetrig2 as isModRetrig,
   isSfxPitch2 as isSfxPitch,
   isToneportaFx2 as isToneportaFx,

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-28T19:15:11.226Z",
+  "generated": "2026-11-29T02:36:19.292Z",
   "layout": "modules/<name>/index.js",
   "always": [
     "modplayjs-core",
@@ -11,16 +11,16 @@
     "modplayjs-core": {
       "specifier": "@modplayjs/core",
       "asset": "modplayjs-core/index.js",
-      "bytes": 252052,
-      "sha256": "124285f43b6f070f278ce01f7813148e338eaa36209c4bd828fdae74311ee4b2",
+      "bytes": 253103,
+      "sha256": "2b2185ee5d0cd7abffca9dc772e175ee46c066df5018673bd966a6b8d1bc2c62",
       "version": "0.2.3",
       "imports": []
     },
     "modplayjs-dsp-softmixer": {
       "specifier": "@modplayjs/dsp-softmixer",
       "asset": "modplayjs-dsp-softmixer/index.js",
-      "bytes": 97502,
-      "sha256": "af121d7920d445edab5ea650ea13efd0e0ae5cfe637f3ffc0b74e6a47b2a89b7",
+      "bytes": 97626,
+      "sha256": "56782c7b821f1d244968cece5a253155e9aef3e5edfd5d860a34dd6a2db57063",
       "version": "0.3.1",
       "imports": [
         "@modplayjs/core"
@@ -103,8 +103,8 @@
     "modplayjs-fmt-med": {
       "specifier": "@modplayjs/fmt-med",
       "asset": "modplayjs-fmt-med/index.js",
-      "bytes": 87300,
-      "sha256": "15e6fe50096ed300ca7448085df33bd619b7a27125e43e26dfe7f345e1e81f7c",
+      "bytes": 87325,
+      "sha256": "3d226b032713cf795390845d466ed6871659f6ac3fa13d38db4afb3affd80e14",
       "version": "0.2.2",
       "imports": [
         "@modplayjs/core"
@@ -135,8 +135,8 @@
     "modplayjs-fmt-mod": {
       "specifier": "@modplayjs/fmt-mod",
       "asset": "modplayjs-fmt-mod/index.js",
-      "bytes": 62322,
-      "sha256": "438d30f797cde00fc1617068a8af436a432fade13d81a847ce8da7424dd9cdfb",
+      "bytes": 63131,
+      "sha256": "36ce75ef54ec41ebc39fdb1e38eee6f34cc9c39338cdd79285a5b97dfd046244",
       "version": "0.2.2",
       "imports": [
         "@modplayjs/core"
@@ -198,8 +198,8 @@
     "modplayjs-fmt-st": {
       "specifier": "@modplayjs/fmt-st",
       "asset": "modplayjs-fmt-st/index.js",
-      "bytes": 10984,
-      "sha256": "4e9283ba453830a1c8dfbf255e6554452555217e6bcd42c06c3417b7e0fa7eca",
+      "bytes": 11156,
+      "sha256": "143150ca1f8361202224b84da7382d5c1658b9b38ed2ff1dfa02e8d473007c2c",
       "version": "0.2.2",
       "imports": [
         "@modplayjs/core",
@@ -231,8 +231,8 @@
     "modplayjs-out-android": {
       "specifier": "@modplayjs/out-android",
       "asset": "modplayjs-out-android/index.js",
-      "bytes": 3576,
-      "sha256": "73a5c319f1e8cbf25508ff208f0b971d631ae60f89f03cb5422199df0259c8a8",
+      "bytes": 3642,
+      "sha256": "80638b74667c6478bee2a25e129ea0ea5bc9aa28c22941563f7d1206d4e6ea69",
       "version": "0.3.1",
       "imports": []
     },

@@ -8495,6 +8495,7 @@ var SoftMixer = class {
   renderFrame(core, out, ticks) {
     const mod = core.module;
     const s = core.ctx.s;
+    core.setAmigaFilter(this.amigaFilter);
     coreInterp = s.interp;
     this.interp = s.interp;
     this.mvol = mod.mvol ?? 0;
@@ -8589,8 +8590,9 @@ var SoftMixer = class {
       const deltaR = rampsize > 0 ? Math.trunc((volR - vi.old_vr) / rampsize) : 0;
       let size = ticksize;
       let usmp = ticksize;
-      const paula = this.mode === "paula" ? this.paula[voc] ?? null : null;
-      const tabnum = this.amigaFilter === "a500led" ? BLEP_TABLE.A500_LED : BLEP_TABLE.A500;
+      const paulaOn = mod.isAmigaMod === true && this.amigaFilter !== "off";
+      const paula = this.mode === "paula" && paulaOn ? this.paula[voc] ?? null : null;
+      const tabnum = core.ctx.p.filter !== 0 ? BLEP_TABLE.A500_LED : BLEP_TABLE.A500;
       while (size > 0) {
         const splitNoloop = vi.chn >= 0 && vi.chn < xcArr.length && xcArr[vi.chn].split !== 0;
         let samples;

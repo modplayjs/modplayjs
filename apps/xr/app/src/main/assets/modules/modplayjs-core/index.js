@@ -3906,8 +3906,7 @@ function exTremoloWf(xc, fxp) {
 }
 function exFilter(core, fxp) {
   const mod = core.module;
-  const amigaMod = mod.readEventType === ReadEventType.MOD && mod.periodType === 1;
-  if (amigaMod) {
+  if (mod.isAmigaMod === true && core.getAmigaFilter() !== "off") {
     core.ctx.p.filter = fxp & 1 ? 0 : 1;
   }
 }
@@ -5416,7 +5415,7 @@ function extendedFx(core, xc, chn, ev, fxpRaw, note, hooks) {
 }
 function exFilterAmiga(core, fxp) {
   const mod = core.module;
-  if (mod.readEventType === 0 && mod.periodType === 1) {
+  if (mod.isAmigaMod === true && core.getAmigaFilter() !== "off") {
     core.ctx.p.filter = fxp & 1 ? 0 : 1;
   }
 }
@@ -7598,6 +7597,9 @@ var Core = class {
     };
   }
   _modMode = "auto";
+  /** Amiga output-filter user setting ('off' = full bypass). The softmixer
+   *  mirrors its amigaFilter option here via setAmigaFilter. */
+  _amigaFilter = "a500";
   _autoModFields = null;
   setModMode(mode) {
     this._modMode = mode;
@@ -7829,6 +7831,7 @@ var Core = class {
     }));
     keyInstruments(mod.instruments);
     this._module = mod;
+    this.applyAmigaFilterState();
     this._state = CoreState.LOADED;
   }
   // ------------------------------------------------------------------
@@ -7856,6 +7859,7 @@ var Core = class {
       p.channel_vol[i] = 100;
       p.inject_event[i] = { ...EMPTY_EVENT };
     }
+    this.applyAmigaFilterState();
     this.virt.setChannelMute(p.channel_mute);
     if (this.skipInvalidOrders() < 0) {
       p.ord = 0;
@@ -7934,6 +7938,27 @@ var Core = class {
   }
   getInterpolation() {
     return this._s.interp;
+  }
+  /** Set the Amiga output-filter mode: 'off' (full bypass), 'a500' (fixed
+   *  filter, LED off) or 'a500led' (LED low-pass on). Re-initializes
+   *  p.filter per the strict Amiga allowlist when the value changes. */
+  setAmigaFilter(mode) {
+    if (mode === this._amigaFilter) return;
+    this._amigaFilter = mode;
+    this.applyAmigaFilterState();
+  }
+  getAmigaFilter() {
+    return this._amigaFilter;
+  }
+  /**
+   * Strict Amiga filter wiring (module load/reset/setting change): p.filter
+   * (the LED filter state, toggled at runtime by E00/E01) starts per the
+   * user setting and is forced off outside the allowlist — non-Amiga
+   * modules and 'off' never filter.
+   */
+  applyAmigaFilterState() {
+    const mod = this._module;
+    this._p.filter = mod && mod.isAmigaMod === true && this._amigaFilter === "a500led" ? 1 : 0;
   }
   /**
    * Softmixer voice budget (xmp_set_player XMP_PLAYER_VOICES, control.c:506-508
