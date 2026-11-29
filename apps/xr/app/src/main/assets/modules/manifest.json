@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-29T02:36:19.292Z",
+  "generated": "2026-11-29T11:45:38.499Z",
   "layout": "modules/<name>/index.js",
   "always": [
     "modplayjs-core",
@@ -232,7 +232,7 @@
       "specifier": "@modplayjs/out-android",
       "asset": "modplayjs-out-android/index.js",
       "bytes": 3642,
-      "sha256": "80638b74667c6478bee2a25e129ea0ea5bc9aa28c22941563f7d1206d4e6ea69",
+      "sha256": "56915c70cfc427c4cbccdb8e1048ad0b1340b62b80bf0e787a760f08caffcab1",
       "version": "0.3.1",
       "imports": []
     },
@@ -475,8 +475,8 @@
   },
   "engine": {
     "asset": "engine-core/index.js",
-    "bytes": 24451,
-    "sha256": "6a31ae52a3f4d26784af7c29fe5120b8f025cb2c52b89ed7280cefda9cc90fde",
+    "bytes": 24344,
+    "sha256": "08370dbda2b81bc6661d0b0c43a3ddb3e4b3657b744e450f5d0450eda3a8fb6b",
     "version": "0.2.3",
     "imports": [
       "@modplayjs/core",
