@@ -1,5 +1,37 @@
 # @modplayjs/dsp-softmixer
 
+## 0.4.0
+
+### Minor Changes
+
+- [`c0bb636`](https://github.com/modplayjs/modplayjs/commit/c0bb636f9c03a7bc56fb6ffab8d7ae05df88d3fa) - - Standard MIDI File plugin — pristine 1:1 TinySoundFont port (direct push)
+
+- [`1ca49a9`](https://github.com/modplayjs/modplayjs/commit/1ca49a98e9679b0e4180d88af856e2396c4fc1af) - - distinct high-contrast pattern cell colors, fix empty effect dimming, cache SpanStyles (direct push)
+  - remove OTA updater & INTERNET permission, add Meta Platform SDK entitlement check (direct push)
+  - log raw Request onError payload directly in XrActivity (direct push)
+  - boost reverb send/gain so Room Reverb is audible and respect manual ring radius in Follow modes (direct push)
+  - add Volume Ramping (off/normal/sensitive) and MOD Playback Mode (auto/pt1/nt/ft2) (direct push)
+  - add 0/30/60/Manual preset switch for Source Width with granular stepper (direct push)
+  - add helper hint text for Source Width presets (direct push)
+  - fix PatternPanel pattern/order double-indirection, column-tinted dots, stripDots isolation, bump to 0.5.1 (direct push)
+  - index mod.patterns directly in patternObject to fix IT/MOD pattern sync (direct push)
+  - show order:pattern (XX:YY) in PatternPanel header (direct push)
+  - fixed center playhead bar with scrolling pattern and always-resizable PatternPanel (direct push)
+  - add missing fillMaxSize import in PatternPanel (direct push)
+  - run Platform SDK entitlement check in onSceneReady and skip finish() in debug builds (direct push)
+  - handle locale config change in-place to avoid HSR restart crash (direct push)
+  - count only recents present in current library tracks (direct push)
+  - preserve recent order and snapshot playlist when playing from Recent (direct push)
+  - add mute/solo hint left of channel strip in Now Playing (direct push)
+  - keep channel labels bound to grabbed markers and reset markers on layout reset (direct push)
+
+- [`88537b9`](https://github.com/modplayjs/modplayjs/commit/88537b90117addb526b1a3b1911f72f59e73dfc6) - - strict Amiga allowlist for LED/Paula low-pass filtering (direct push)
+
+### Patch Changes
+
+- Updated dependencies [[`f59898f`](https://github.com/modplayjs/modplayjs/commit/f59898fa3aa1249e14d9ad33ce83548ffcf3db12), [`c0bb636`](https://github.com/modplayjs/modplayjs/commit/c0bb636f9c03a7bc56fb6ffab8d7ae05df88d3fa), [`1ca49a9`](https://github.com/modplayjs/modplayjs/commit/1ca49a98e9679b0e4180d88af856e2396c4fc1af), [`88537b9`](https://github.com/modplayjs/modplayjs/commit/88537b90117addb526b1a3b1911f72f59e73dfc6)]:
+  - @modplayjs/core@0.3.0
+
 ## 0.3.1
 
 ### Patch Changes
