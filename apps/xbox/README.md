@@ -90,6 +90,53 @@ from `ModplayXbox.csproj`: `AllowUnsafeBlocks`, `Platforms=x64`, and the three
 Build **x64** (Debug/Deploy to the local machine first; then Remote Machine =
 the Xbox in Dev Mode).
 
+## Deploy (Dev Mode sandbox)
+
+One-time console setup (Dev Mode already activated per project notes):
+
+1. Dev Home → **Remote Access Settings** → enable **Xbox Device Portal** and
+   set a username/password. Note the console's IP (Dev Home shows it).
+2. Keep a user signed in on the console — deployment requires it.
+
+Route A — Visual Studio remote deploy (the iterative loop):
+
+1. `Debug | x64` in VS 2026; the target dropdown next to the play button →
+   **Remote Machine** → the Xbox IP, **Authentication Mode: Universal
+   (Unencrypted Protocol)** (the documented mode for Xbox targets).
+2. F5. The first run prompts for a PIN: Dev Home → **Show Visual Studio pin**
+   / **Pair with Visual Studio**. VS then builds, registers and launches the
+   app on the console (first deploy copies the debug tools over — a wired
+   network helps); F5 keeps the debugger attached, Ctrl+F5 deploys only.
+
+Route B — Xbox Device Portal sideload (install-only, no VS on the loop):
+
+1. VS → Project → **Publish → Create App Packages** (x64; the wizard
+   generates a test certificate and rewrites the manifest Publisher to match).
+2. Browser → `https://<xbox-ip>:11443`, sign in (the self-signed certificate
+   warning is expected; Dev Home's Home tab lists the URL). If install fails
+   on trust, upload the signing `.cer` under the portal's Certificates first.
+3. **Apps → Add** → select the `.msix`/`.appx` (+ dependencies if prompted) →
+   install; the app appears in Dev Home.
+
+A VS deploy and a portal install use different signing certificates —
+uninstall one before switching to the other. Retail ↔ Dev Mode is a reboot
+away; apps run only in the mode they were installed in.
+
+## Audio output on the console
+
+The app renders to the system default audio device (AudioGraph with default
+endpoint parameters), so it simply follows whatever the console outputs to —
+headset, controller jack, or HDMI/TV — and endpoint switches mid-playback are
+handled by the platform. On the hardware side: Xbox consoles do **not** pair
+Bluetooth audio headphones (Xbox Support; the controller's Bluetooth radio is
+for connecting the controller itself to a PC/phone, not an audio gateway).
+Working routes, best latency first: headphones wired into the controller's
+3.5 mm jack; an Xbox Wireless headset (Xbox Wireless protocol, or licensed
+third-party USB-dongle headsets); a Bluetooth transmitter in the controller
+jack or console USB; or the TV's own Bluetooth. The December 2025 Bluetooth
+LE Audio update applies to the Xbox Wireless Headset **on Windows 11 devices**,
+not to pairing BT headphones with the console.
+
 The csproj shape (`Microsoft.NET.Sdk` + `UseUwp` + `EnableMsixTooling` +
 `PublishAot` + `DisableRuntimeMarshalling`) is copied from the Microsoft doc;
 `AllowUnsafeBlocks` is required by `ChakraHost.cs` (raw pointers for the JSRT
