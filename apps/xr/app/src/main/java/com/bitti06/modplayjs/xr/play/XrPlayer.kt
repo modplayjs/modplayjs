@@ -919,7 +919,11 @@ class XrPlayer(
 
     // --------------------------------------------------------------- outputs
 
+    /** Generation counter bumped on every output rebuild to drop stale async spatial polls. */
+    private var outputGen = 0
+
     private fun rebuildOutputs(keepMarkers: Boolean = false) {
+        outputGen++
         releaseOutputs(keepMarkers)
         destroyMarkers()
         // The first read happens before the mixer has run, so the azimuths are
@@ -2220,9 +2224,13 @@ class XrPlayer(
      */
     private fun pollSpatial(rebuild: Boolean) {
         val eng = engine ?: return
+        val gen = outputGen
         val raw = runCatching { eng.spatialInfo() }.getOrNull() ?: return
         poller.pollSpatial(raw) { info ->
-            submit { runCatching { applySpatialInfo(info, rebuild) } }
+            submit {
+                if (gen != outputGen) return@submit
+                runCatching { applySpatialInfo(info, rebuild) }
+            }
         }
     }
 
@@ -2247,7 +2255,10 @@ class XrPlayer(
         if (!rebuild && !changed) return
         spatialInfo = info
         applyPositions()
-        if (rebuild && debugVisible) rebuildMarkers()
+        if (rebuild && debugVisible) {
+            val want = minOf(info.channels, MAX_SOURCES)
+            if (markers.size == want) moveMarkers() else rebuildMarkers()
+        }
         // The panels read the azimuths from [publish] on the snapshot clock
         // (2 Hz while playing). Publishing them here too would put a new
         // XrState through XrStore seven times a second, and every visible
