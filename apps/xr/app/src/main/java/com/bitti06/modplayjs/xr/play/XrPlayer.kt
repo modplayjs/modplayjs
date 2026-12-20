@@ -238,13 +238,16 @@ class XrPlayer(
     private var placedTilt = Float.NaN
     private var placedYaw = Float.NaN
 
-    /** Listener and panel boxes arrive from the activity, read by the mixer. */
+    /** Listener and panel/room boxes arrive from the activity, read by the mixer. */
     @Volatile private var listenerPos = Vector3(0f, RING_Y, 0f)
+    @Volatile private var panelOccluders = FloatArray(0)
+    @Volatile private var roomOccluders = FloatArray(0)
     @Volatile private var occluders = FloatArray(0)
 
     @Volatile private var roomWidth = 4f
     @Volatile private var roomDepth = 5f
     @Volatile private var roomHeight = 2.6f
+    @Volatile private var roomAbsorption = ROOM_ABSORPTION
     @Volatile private var wetPercent = prefs.getInt(KEY_WET, 25)
     @Volatile private var spreadDeg = prefs.getFloat(KEY_SPREAD, 0f)
     /** Room + volume reflection records (see setReflectors). */
@@ -531,6 +534,8 @@ class XrPlayer(
     fun ringCenterX(): Float = ringCenterX
 
     fun ringCenterZ(): Float = ringCenterZ
+
+    fun ringCenterY(): Float = ringY
 
     fun ringRadius(): Float = ringRadius
 
@@ -1041,7 +1046,7 @@ class XrPlayer(
         }
         engine?.setSpatialWet(wetPercent)
         engine?.setSpatialOcclusionMode(occlusionMode)
-        engine?.setSpatialRoom(roomWidth, roomDepth, roomHeight, ROOM_ABSORPTION)
+        engine?.setSpatialRoom(roomWidth, roomDepth, roomHeight, roomAbsorption)
         engine?.setSpatialBuses(busDirectionArray(settings.mixer.layout))
         placedLayout = settings.mixer.layout
 
@@ -1924,7 +1929,8 @@ class XrPlayer(
 
     /** Seven floats per occluding panel: centre, yaw, half extents. */
     fun setOccluders(boxes: FloatArray) {
-        occluders = boxes
+        panelOccluders = boxes
+        occluders = mergeOccluders()
         // The same boxes are reflectors when the panel switch is on: expand
         // each to its six faces (filtered at tap time).
         val faces = FloatArray((boxes.size / 7) * 6 * 9)
@@ -1944,12 +1950,33 @@ class XrPlayer(
         rebuildReflectors()
     }
 
-    fun setRoomSize(width: Float, depth: Float, height: Float) {
+    /** Tall MRUK furniture/pillar boxes that also occlude channels behind them. */
+    fun setRoomOccluders(boxes: FloatArray) {
+        roomOccluders = boxes
+        occluders = mergeOccluders()
+    }
+
+    private fun mergeOccluders(): FloatArray {
+        val p = panelOccluders
+        val r = roomOccluders
+        if (r.isEmpty()) return p
+        if (p.isEmpty()) return r
+        return p + r
+    }
+
+    fun setRoomSize(
+        width: Float,
+        depth: Float,
+        height: Float,
+        absorption: Float = ROOM_ABSORPTION,
+    ) {
         if (width <= 0f || depth <= 0f || height <= 0f) return
+        val alpha = absorption.coerceIn(0.05f, 0.9f)
         roomWidth = width
         roomDepth = depth
         roomHeight = height
-        submit { engine?.setSpatialRoom(width, depth, height, ROOM_ABSORPTION) }
+        roomAbsorption = alpha
+        submit { engine?.setSpatialRoom(width, depth, height, alpha) }
     }
 
     fun setSpatialWet(percent: Int) {

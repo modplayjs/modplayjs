@@ -47,6 +47,7 @@ import com.meta.spatial.isdk.IsdkGrabbable
 import com.meta.spatial.isdk.IsdkPanelDimensions
 import com.meta.spatial.isdk.IsdkPanelGrabHandle
 import com.meta.spatial.isdk.IsdkSystem
+import com.meta.spatial.mruk.MRUKAnchor
 import com.meta.spatial.mruk.MRUKFeature
 import com.meta.spatial.mruk.MRUKPlane
 import com.meta.spatial.mruk.MRUKRoom
@@ -571,16 +572,17 @@ class XrActivity : AppSystemActivity(), XrHost {
         // Sabine estimate for the room reverb: the outline-extruded room as an
         // equivalent box (same volume, same wall surface), falling back to the
         // bounding box when the scan captured no floor outline.
-        val box = roomReverbBox(room, size)
-        player.setRoomSize(box[0], box[1], box[2])
-        sampleRoomWalls(room)
+        val boxAndOutline = roomReverbBox(room, size)
+        // Initial room size before raycast refinement (refined inside sampleRoomWalls).
+        player.setRoomSize(boxAndOutline.first[0], boxAndOutline.first[1], boxAndOutline.first[2])
+        sampleRoomWalls(room, boxAndOutline.first, boxAndOutline.second)
     }
 
     /**
-     * [w, d, h] for the reverb: the equivalent box of the floor outline, or
-     * the bounding box when there is no outline to measure.
+     * ([w, d, h], hasFloorPolygon) for the reverb: the equivalent box of the
+     * floor outline, or the bounding box when there is no outline to measure.
      */
-    private fun roomReverbBox(room: MRUKRoom, size: Vector3): FloatArray {
+    private fun roomReverbBox(room: MRUKRoom, size: Vector3): Pair<FloatArray, Boolean> {
         val height = size.y
         val floor = room.floors.firstOrNull()
         val plane = floor?.let { runCatching { it.tryGetComponent<MRUKPlane>() }.getOrNull() }
@@ -593,14 +595,16 @@ class XrActivity : AppSystemActivity(), XrHost {
                     if (points.size >= 3) {
                         val area = com.bitti06.modplayjs.xr.audio.RoomFit.polygonArea(points)
                         val perimeter = com.bitti06.modplayjs.xr.audio.RoomFit.polygonPerimeter(points)
-                        if (area > 0f && perimeter > 0f) return com.bitti06.modplayjs.xr.audio.RoomFit.equivalentBox(area, perimeter, height)
+                        if (area > 0f && perimeter > 0f) {
+                            return com.bitti06.modplayjs.xr.audio.RoomFit.equivalentBox(area, perimeter, height) to true
+                        }
                     }
                 }
             } finally {
                 runCatching { plane.recycle() }
             }
         }
-        return floatArrayOf(size.x, size.z, height)
+        return floatArrayOf(size.x, size.z, height) to false
     }
 
     /** Last sampled ring centre; far from any room until the first sample. */
@@ -608,78 +612,185 @@ class XrActivity : AppSystemActivity(), XrHost {
     private var wallSampleZ = Float.MIN_VALUE
 
     /**
-     * Per-direction wall distances around the ring centre (5° bins) and the
-     * wall reflector set. The room outline lives in MRUK's own coordinate
-     * space, but raycastRoom takes app-space poses and returns hit positions
-     * and normals — the one room query that needs no coordinate conversion.
-     * The channels are fitted against the distances; the reflections get the
-     * hit planes (oversized rectangles) plus the furniture volume faces.
+     * Per-direction 3D room sampling around the ring centre (horizontal 5° bins
+     * plus upward/downward elevation rings against planes, volumes, AND Quest's
+     * global 3D scene mesh). Handles irregular, L-shaped, sloped-ceiling, and
+     * open-plan rooms:
+     *
+     * - Horizontal `SurfaceType.ALL` hits fit channel distances to real walls,
+     *   alcoves, and global mesh geometry.
+     * - `SurfaceType.PLANE_MESH` hits supply deduplicated wall & sloped-ceiling
+     *   reflectors.
+     * - Open-ray fraction + MRUK semantic-label absorption drive Sabine reverb
+     *   damping, while vertical ray spans refine sloped-ceiling room height.
+     * - Tall furniture/pillar volumes also feed the occluder set.
      */
-    private fun sampleRoomWalls(room: MRUKRoom) {
+    private fun sampleRoomWalls(
+        room: MRUKRoom,
+        baseBox: FloatArray? = null,
+        hasFloorPolygon: Boolean = true,
+    ) {
         if (!::player.isInitialized) return
         val cx = player.ringCenterX()
         val cz = player.ringCenterZ()
-        val origin = Vector3(cx, 1.4f, cz)
+        val cy = player.ringCenterY().coerceIn(0.5f, 2.2f)
+        val origin = Vector3(cx, cy, cz)
         val distances = FloatArray(WALL_BINS)
-        val records = ArrayList<Float>(WALL_BINS * 9 + 64)
+        val records = ArrayList<Float>(WALL_BINS * 9 + 128)
+
+        fun addReflectorIfUnique(p: Vector3, n: Vector3) {
+            val planeD = p.x * n.x + p.y * n.y + p.z * n.z
+            var j = 0
+            while (j + 8 < records.size) {
+                val enX = records[j + 4]
+                val enY = records[j + 5]
+                val enZ = records[j + 6]
+                val dot = n.x * enX + n.y * enY + n.z * enZ
+                if (dot > 0.98f) {
+                    val existingD = records[j + 1] * enX + records[j + 2] * enY + records[j + 3] * enZ
+                    if (kotlin.math.abs(planeD - existingD) < 0.25f) return
+                }
+                j += 9
+            }
+            // kind 0 = wall / ceiling / global-mesh surface
+            records.add(0f); records.add(p.x); records.add(p.y); records.add(p.z)
+            records.add(n.x); records.add(n.y); records.add(n.z)
+            records.add(100f); records.add(100f)
+        }
+
+        var openRays = 0
         for (i in 0 until WALL_BINS) {
             val rad = Math.toRadians(i * 360.0 / WALL_BINS)
             val dir = Vector3(kotlin.math.sin(rad).toFloat(), 0f, kotlin.math.cos(rad).toFloat())
             val hit = runCatching {
-                mrukFeature.raycastRoom(room.anchor.uuid, origin, dir, MAX_WALL_DISTANCE, SurfaceType.PLANE_VOLUME)
+                mrukFeature.raycastRoom(room.anchor.uuid, origin, dir, MAX_WALL_DISTANCE, SurfaceType.ALL)
             }.getOrNull()
             distances[i] = hit?.hitDistance ?: MAX_WALL_DISTANCE
-            if (hit == null) continue
-            // Wall reflectors come from planes only: a volume hit is
-            // furniture, modelled as box faces by collectVolumeFaces (a ray
-            // crossing a table leg must not become an infinite wall plane).
+            if (hit == null) {
+                openRays++
+                continue
+            }
+            // Wall/mesh reflectors: planes + Quest 3 global mesh (furniture boxes
+            // are modelled separately with bounded dimensions by collectVolumeFaces).
             val wallHit = runCatching {
-                mrukFeature.raycastRoom(room.anchor.uuid, origin, dir, MAX_WALL_DISTANCE, SurfaceType.PLANE)
+                mrukFeature.raycastRoom(room.anchor.uuid, origin, dir, MAX_WALL_DISTANCE, SurfaceType.PLANE_MESH)
             }.getOrNull()
             if (wallHit != null) {
-                val p = wallHit.hitPosition
-                val n = wallHit.hitNormal
-                // Deduplicate coplanar wall hits: 72 rays hit the same flat wall
-                // ~18 times; keeping duplicates stacks 6 identical reflection taps
-                // on one bus (+15 dB comb filtering).
-                val planeD = p.x * n.x + p.y * n.y + p.z * n.z
-                var duplicate = false
-                var j = 0
-                while (j + 8 < records.size) {
-                    val enX = records[j + 4]
-                    val enY = records[j + 5]
-                    val enZ = records[j + 6]
-                    val dot = n.x * enX + n.y * enY + n.z * enZ
-                    if (dot > 0.98f) {
-                        val existingD = records[j + 1] * enX + records[j + 2] * enY + records[j + 3] * enZ
-                        if (kotlin.math.abs(planeD - existingD) < 0.25f) {
-                            duplicate = true
-                            break
-                        }
-                    }
-                    j += 9
-                }
-                if (!duplicate) {
-                    // kind 0 = wall: effectively infinite rectangle.
-                    records.add(0f); records.add(p.x); records.add(p.y); records.add(p.z)
-                    records.add(n.x); records.add(n.y); records.add(n.z)
-                    records.add(100f); records.add(100f)
-                }
+                addReflectorIfUnique(wallHit.hitPosition, wallHit.hitNormal)
             }
         }
+
+        // Multi-elevation sampling (+35° up, -35° down) for sloped ceilings,
+        // overhangs, and true vertical room height in irregular/attic rooms.
+        val elevBins = 12
+        val elevRad = Math.toRadians(35.0)
+        val cosEl = kotlin.math.cos(elevRad).toFloat()
+        val sinEl = kotlin.math.sin(elevRad).toFloat()
+        val upHeights = FloatArray(elevBins)
+        val downDepths = FloatArray(elevBins)
+        for (i in 0 until elevBins) {
+            val az = Math.toRadians(i * 360.0 / elevBins)
+            val sx = kotlin.math.sin(az).toFloat() * cosEl
+            val sz = kotlin.math.cos(az).toFloat() * cosEl
+
+            val upHit = runCatching {
+                mrukFeature.raycastRoom(room.anchor.uuid, origin, Vector3(sx, sinEl, sz), MAX_WALL_DISTANCE, SurfaceType.ALL)
+            }.getOrNull()
+            if (upHit != null) {
+                upHeights[i] = (upHit.hitPosition.y - cy).coerceAtLeast(0f)
+                addReflectorIfUnique(upHit.hitPosition, upHit.hitNormal)
+            } else {
+                openRays++
+            }
+
+            val dnHit = runCatching {
+                mrukFeature.raycastRoom(room.anchor.uuid, origin, Vector3(sx, -sinEl, sz), MAX_WALL_DISTANCE, SurfaceType.ALL)
+            }.getOrNull()
+            if (dnHit != null) {
+                downDepths[i] = (cy - dnHit.hitPosition.y).coerceAtLeast(0f)
+            }
+        }
+
         player.setWallDistances(distances)
-        collectVolumeFaces(room, records)
+        val roomOccluders = ArrayList<Float>(32)
+        collectVolumeFaces(room, records, roomOccluders)
         player.setReflectors(records.toFloatArray())
+        player.setRoomOccluders(roomOccluders.toFloatArray())
+
+        // Refine Sabine reverb box + acoustic absorption from 3D hits & semantic labels.
+        val openFraction = openRays.toFloat() / (WALL_BINS + elevBins).toFloat()
+        val absorption = estimateRoomAbsorption(room, openFraction)
+        val box = baseBox ?: roomReverbBox(room, room.roomBounds.size()).first
+        val refined = RoomFit.refineReverbBox(
+            baseBox = box,
+            horizontalDistances = distances,
+            upHeights = upHeights,
+            downDepths = downDepths,
+            hasFloorPolygon = hasFloorPolygon,
+            maxWallDistance = MAX_WALL_DISTANCE,
+        )
+        player.setRoomSize(refined[0], refined[1], refined[2], absorption)
+
         wallSampleX = cx
         wallSampleZ = cz
     }
 
     /**
-     * Furniture volumes (tables, shelves) as box-face reflectors — a user
-     * placed furniture as a box in the room model and it should reflect.
-     * Upright assumption like the panels: yaw from the anchor rotation.
+     * Area-weighted room absorption from MRUK semantic labels combined with
+     * open-ray escape fraction (for open doorways / hallways / missing walls).
      */
-    private fun collectVolumeFaces(room: MRUKRoom, out: MutableList<Float>) {
+    private fun estimateRoomAbsorption(room: MRUKRoom, openRayFraction: Float): Float {
+        var weightedSum = 0f
+        var totalArea = 0f
+        for (anchor in room.anchors) {
+            val mrukAnchor = runCatching { anchor.tryGetComponent<MRUKAnchor>() }.getOrNull() ?: continue
+            val label = try {
+                if (mrukAnchor.labelsCount > 0) mrukAnchor.labels.get(0) ?: "OTHER" else "OTHER"
+            } finally {
+                runCatching { mrukAnchor.recycle() }
+            }
+            val alpha = RoomFit.absorptionForLabel(label)
+            var area = 0f
+            val plane = runCatching { anchor.tryGetComponent<MRUKPlane>() }.getOrNull()
+            if (plane != null) {
+                try {
+                    val sz = plane.max - plane.min
+                    area = kotlin.math.abs(sz.x * sz.y)
+                } finally {
+                    runCatching { plane.recycle() }
+                }
+            } else {
+                val vol = runCatching { anchor.tryGetComponent<MRUKVolume>() }.getOrNull()
+                if (vol != null) {
+                    try {
+                        val dx = kotlin.math.abs(vol.max.x - vol.min.x)
+                        val dy = kotlin.math.abs(vol.max.y - vol.min.y)
+                        val dz = kotlin.math.abs(vol.max.z - vol.min.z)
+                        area = 2f * (dx * dy + dx * dz + dy * dz)
+                    } finally {
+                        runCatching { vol.recycle() }
+                    }
+                }
+            }
+            if (area > 0.05f) {
+                weightedSum += alpha * area
+                totalArea += area
+            }
+        }
+        val surfaceAlpha = if (totalArea > 0.5f) weightedSum / totalArea else 0.25f
+        return RoomFit.effectiveAbsorption(surfaceAlpha, openRayFraction)
+    }
+
+    /**
+     * Furniture volumes (tables, shelves, pillars) as box-face reflectors —
+     * tall solid volumes (≥ 0.9 m) are also emitted as [occludersOut] so
+     * walking behind a pillar or bookshelf occludes channels behind it.
+     */
+    private fun collectVolumeFaces(
+        room: MRUKRoom,
+        out: MutableList<Float>,
+        occludersOut: MutableList<Float>,
+    ) {
         for (anchor in room.anchors) {
             val volume = runCatching { anchor.tryGetComponent<MRUKVolume>() }.getOrNull() ?: continue
             try {
@@ -708,6 +819,12 @@ class XrActivity : AppSystemActivity(), XrHost {
                     // kind 1 = room volume (furniture).
                     val faces = com.bitti06.modplayjs.xr.audio.RoomFit.boxFaces(1f, cx, cy, cz, yaw, hx, hy, hz)
                     for (v in faces) out += v
+                    // Tall furniture / pillars (>= 0.9 m tall) also act as audio occluders.
+                    if (hy >= 0.45f) {
+                        occludersOut.add(cx); occludersOut.add(cy); occludersOut.add(cz)
+                        occludersOut.add(yaw)
+                        occludersOut.add(hx); occludersOut.add(hy); occludersOut.add(hz)
+                    }
                 } finally {
                     runCatching { transform.recycle() }
                 }

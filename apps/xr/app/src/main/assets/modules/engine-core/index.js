@@ -767,6 +767,8 @@ function spatialInfo() {
     azimuths
   });
 }
+var spatialOutScratch = new Float32Array(0);
+var spatialTickScratch = new Float32Array(0);
 function renderSpatial(frames) {
   if (!loaded || !playing || paused || ended || frames <= 0) return new Float32Array(0);
   if (isStreamed() || isSid()) return new Float32Array(0);
@@ -774,12 +776,17 @@ function renderSpatial(frames) {
   if (n <= 0) return new Float32Array(0);
   const mix = core.dsp();
   mix.spatial = true;
-  const out = new Float32Array(n * frames);
+  const total = n * frames;
+  if (spatialOutScratch.length < total) spatialOutScratch = new Float32Array(total);
+  const out = spatialOutScratch.subarray(0, total);
+  out.fill(0);
   let filled = 0;
   while (filled < frames) {
     if (spatialStageOff >= spatialStageLen) {
-      const scratch = new Float32Array(core.ticksize * 2);
-      const ret = core.playBuffer(scratch, scratch.length);
+      const tickNeed = core.ticksize * 2;
+      if (spatialTickScratch.length < tickNeed) spatialTickScratch = new Float32Array(tickNeed);
+      const scratch = spatialTickScratch.subarray(0, tickNeed);
+      const ret = core.playBuffer(scratch, tickNeed);
       if (ret <= 0) {
         if (ret < 0) ended = true;
         break;
@@ -806,7 +813,7 @@ function renderSpatial(frames) {
     spatialStageOff += take;
     filled += take;
   }
-  return filled === frames ? out : out.subarray(0, n * filled);
+  return filled > 0 ? out : new Float32Array(0);
 }
 var api = {
   load,

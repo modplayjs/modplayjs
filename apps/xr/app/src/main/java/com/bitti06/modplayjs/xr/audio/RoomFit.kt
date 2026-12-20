@@ -65,6 +65,98 @@ object RoomFit {
     }
 
     /**
+     * Mid-band acoustic absorption coefficient (0..1) for an MRUK semantic
+     * label. Openings (doorways / invisible walls) approach 1.0 because sound
+     * escapes rather than reflecting back into the room.
+     */
+    fun absorptionForLabel(label: String): Float =
+        when (label.uppercase()) {
+            "INVISIBLE_WALL_FACE", "DOOR_FRAME" -> 0.95f
+            "BED", "COUCH", "CURTAIN" -> 0.65f
+            "PLANT" -> 0.45f
+            "STORAGE", "TABLE", "OTHER" -> 0.30f
+            "FLOOR" -> 0.25f
+            "WALL_FACE", "CEILING", "WALL_ART", "LAMP", "SCREEN", "GLOBAL_MESH" -> 0.14f
+            "WINDOW_FRAME" -> 0.10f
+            else -> 0.25f
+        }
+
+    /**
+     * Combine surface-weighted room absorption with the fraction of open rays
+     * (missing walls / open hallways / archways) so open-plan rooms do not get
+     * an artificially boomy closed-box reverb tail.
+     */
+    fun effectiveAbsorption(surfaceWeightedAlpha: Float, openRayFraction: Float): Float {
+        val alpha = surfaceWeightedAlpha.coerceIn(0.08f, 0.90f)
+        val open = openRayFraction.coerceIn(0f, 1f)
+        return (alpha * (1f - open) + 0.90f * open).coerceIn(0.08f, 0.90f)
+    }
+
+    /**
+     * Refine [baseBox] ([w, d, h]) using actual 3D raycast hits for irregular,
+     * sloped-ceiling (attic), or partially-scanned rooms:
+     *
+     * - Sloped ceilings: [baseBox] carries the bounding-box peak height, which
+     *   overestimates volume under pitched roofs. Averaging measured vertical
+     *   clearance from upward/downward rays yields the true effective height.
+     * - Missing floor polygon: when MRUK had no closed floor outline, estimate
+     *   equivalent width/depth from the RMS horizontal ray distances.
+     */
+    fun refineReverbBox(
+        baseBox: FloatArray,
+        horizontalDistances: FloatArray,
+        upHeights: FloatArray,
+        downDepths: FloatArray,
+        hasFloorPolygon: Boolean,
+        maxWallDistance: Float,
+    ): FloatArray {
+        var w = baseBox[0]
+        var d = baseBox[1]
+        var h = baseBox[2]
+
+        var upSum = 0f
+        var upCount = 0
+        for (v in upHeights) {
+            if (v > 0.1f && v < maxWallDistance * 0.95f) {
+                upSum += v
+                upCount++
+            }
+        }
+        var dnSum = 0f
+        var dnCount = 0
+        for (v in downDepths) {
+            if (v > 0.1f && v < maxWallDistance * 0.95f) {
+                dnSum += v
+                dnCount++
+            }
+        }
+        if (upCount >= 3 && dnCount >= 3) {
+            val measuredH = (upSum / upCount) + (dnSum / dnCount)
+            // Keep within sensible room bounds and never exceed the bounding box peak.
+            h = measuredH.coerceIn(1.6f, maxOf(h, 1.6f))
+        }
+
+        if (!hasFloorPolygon && horizontalDistances.isNotEmpty()) {
+            var sqSum = 0.0
+            var count = 0
+            for (dist in horizontalDistances) {
+                if (dist > 0.2f && dist < maxWallDistance * 0.95f) {
+                    sqSum += dist.toDouble() * dist.toDouble()
+                    count++
+                }
+            }
+            if (count >= 8) {
+                val rmsRadius = sqrt(sqSum / count).toFloat()
+                val side = (rmsRadius * 2f).coerceIn(1.2f, maxWallDistance * 2f)
+                w = side
+                d = side
+            }
+        }
+
+        return floatArrayOf(w, d, h)
+    }
+
+    /**
      * The six faces of an upright box (yaw around the vertical axis) as
      * reflection records: kind, centre, normal, halfWidth, halfHeight.
      * The u axis of a face rectangle is the horizontal in-plane axis of the

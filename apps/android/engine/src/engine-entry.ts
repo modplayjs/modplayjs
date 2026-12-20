@@ -899,6 +899,9 @@ function spatialInfo(): string {
   });
 }
 
+let spatialOutScratch = new Float32Array(0);
+let spatialTickScratch = new Float32Array(0);
+
 function renderSpatial(frames: number): Float32Array {
   if (!loaded || !playing || paused || ended || frames <= 0) return new Float32Array(0);
   if (isStreamed() || isSid()) return new Float32Array(0);
@@ -906,12 +909,17 @@ function renderSpatial(frames: number): Float32Array {
   if (n <= 0) return new Float32Array(0);
   const mix = core.dsp() as unknown as { spatial: boolean; stemOut: Float32Array[] };
   mix.spatial = true;
-  const out = new Float32Array(n * frames);
+  const total = n * frames;
+  if (spatialOutScratch.length < total) spatialOutScratch = new Float32Array(total);
+  const out = spatialOutScratch.subarray(0, total);
+  out.fill(0);
   let filled = 0;
   while (filled < frames) {
     if (spatialStageOff >= spatialStageLen) {
-      const scratch = new Float32Array(core.ticksize * 2);
-      const ret = core.playBuffer(scratch, scratch.length);
+      const tickNeed = core.ticksize * 2;
+      if (spatialTickScratch.length < tickNeed) spatialTickScratch = new Float32Array(tickNeed);
+      const scratch = spatialTickScratch.subarray(0, tickNeed);
+      const ret = core.playBuffer(scratch, tickNeed);
       if (ret <= 0) {
         if (ret < 0) ended = true;
         break;
@@ -938,7 +946,9 @@ function renderSpatial(frames: number): Float32Array {
     spatialStageOff += take;
     filled += take;
   }
-  return filled === frames ? out : out.subarray(0, n * filled);
+  // Always return full [n * frames] stride (already zero-padded on partial tail)
+  // so channels 1..n-1 stay aligned at ch * frames.
+  return filled > 0 ? out : new Float32Array(0);
 }
 
 const api = {

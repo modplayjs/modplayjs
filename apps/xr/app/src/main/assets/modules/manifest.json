@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-20T11:54:28.657Z",
+  "generated": "2026-12-20T12:47:37.861Z",
   "layout": "modules/<name>/index.js",
   "always": [
     "modplayjs-core",
@@ -475,8 +475,8 @@
   },
   "engine": {
     "asset": "engine-core/index.js",
-    "bytes": 24376,
-    "sha256": "67ff2e5c1920c5c89020a5e49c61ed4bbdf8c8f5516339013dbeb648c9fa096a",
+    "bytes": 24726,
+    "sha256": "c2a007f2f175698027e4711c894daec47e56dda21121c424bc4d7a411457ad29",
     "version": "0.2.3",
     "imports": [
       "@modplayjs/core",
