@@ -93,6 +93,10 @@ class V8Engine(
 
     fun render(frames: Int): FloatArray = if (handle == 0L) FloatArray(0) else nativeRender(handle, frames)
 
+    /** Renders stereo interleaved floats directly into caller-owned [dest] (zero per-block allocation). */
+    fun renderInto(dest: FloatArray, frames: Int): Int =
+        if (handle == 0L) 0 else nativeRenderInto(handle, frames, dest)
+
     /**
      * Mono stems for the spatial path: layout is [channel][frame] with a
      * channel stride of [frames], written into [dest].
@@ -163,6 +167,14 @@ class V8Engine(
     fun mixSpatial(stems: FloatArray, sources: Int, frames: Int): Int =
         if (handle == 0L) -1 else nativeMixSpatial(stems, sources, frames)
 
+    /**
+     * Zero-copy spatial render + mix: reads V8's stem Float32Array backing store
+     * directly into [SpatialBusMixer::mix] and writes only optional per-channel
+     * peaks into [peaksOut]. Returns floats produced (>0), 0 on end-of-module, or -1.
+     */
+    fun renderAndMixSpatial(sources: Int, frames: Int, peaksOut: FloatArray?): Int =
+        if (handle == 0L) -1 else nativeRenderAndMixSpatial(handle, sources, frames, peaksOut)
+
     fun stopSpatialBuses() {
         if (handle != 0L) nativeStopSpatialBuses()
     }
@@ -188,10 +200,23 @@ class V8Engine(
         frames: Int,
     ): FloatArray
 
+    private external fun nativeRenderInto(
+        handle: Long,
+        frames: Int,
+        dest: FloatArray,
+    ): Int
+
     private external fun nativeRenderSpatialInto(
         handle: Long,
         frames: Int,
         dest: FloatArray,
+    ): Int
+
+    private external fun nativeRenderAndMixSpatial(
+        handle: Long,
+        sources: Int,
+        frames: Int,
+        peaksOut: FloatArray?,
     ): Int
 
     private external fun nativeSnapshot(handle: Long): String

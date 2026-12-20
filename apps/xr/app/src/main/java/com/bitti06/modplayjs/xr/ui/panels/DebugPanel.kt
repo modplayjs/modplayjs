@@ -61,8 +61,7 @@ fun DebugPanel() {
             modifier = Modifier.fillMaxWidth().weight(1f),
             verticalArrangement = Arrangement.spacedBy(PanelTokens.GapXs),
         ) {
-            items(count = playback.channels) { ch ->
-                val level = playback.levels.getOrElse(ch) { 0f }.coerceIn(0f, 1f)
+            items(count = playback.channels, key = { it }) { ch ->
                 val azimuth = playback.azimuths.getOrElse(ch) { 0f }
                 val color = Color(XrPlayer.colorArgb(ch))
                 Row(
@@ -98,30 +97,48 @@ fun DebugPanel() {
                             color = PanelTokens.AccentAlt,
                         )
                     }
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(PanelTokens.SurfaceSunken),
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth(level)
-                                .height(5.dp)
-                                .background(color),
-                        )
-                    }
-                    Text(
-                        "${(level * 100).toInt()}",
-                        fontSize = PanelTokens.Mono,
-                        fontFamily = FontFamily.Monospace,
-                        color = PanelTokens.TextDim,
-                    )
+                    ChannelLevelMeter(ch = ch, color = color, modifier = Modifier.weight(1f))
                 }
             }
         }
 
         MetaText(stringResource(R.string.xr_debug_hint))
+    }
+}
+
+/** Isolated 25 Hz level bar so only the bar recomposes, not the channel list. */
+@Composable
+private fun ChannelLevelMeter(
+    ch: Int,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val levels by XrStore.levels.collectAsState()
+    val level = if (ch < levels.size) levels[ch].coerceIn(0f, 1f) else 0f
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(PanelTokens.GapSm),
+    ) {
+        Box(
+            Modifier
+                .weight(1f)
+                .height(5.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(PanelTokens.SurfaceSunken),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(level)
+                    .height(5.dp)
+                    .background(color),
+            )
+        }
+        Text(
+            "${(level * 100).toInt()}",
+            fontSize = PanelTokens.Mono,
+            fontFamily = FontFamily.Monospace,
+            color = PanelTokens.TextDim,
+        )
     }
 }

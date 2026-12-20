@@ -137,8 +137,9 @@ Developer Settings):
    off by default and stops listening after every console restart).
 2. Client on the same network (or VPN), TCP+UDP port **9002** allowed to the
    console.
-3. Open the Web Content Test Application at `xbox.com/play/dev-tools` and use
-   **IP Connect** (`https://.../ip-connect`, enter `<console-ip>:9002`) or
+3. Open the Web Content Test Application at
+   `https://play.xbox.com/_internal/dev-tools/ip-connect` and use
+   **IP Connect** (enter `<console-ip>:9002`) or
    **Remote Connect** (internet; account selected under Dev Home → Streaming,
    with Direct Connect turned **off** — it blocks Remote Connect while
    listening). IP Connect wants a sandbox test account; Remote Connect uses

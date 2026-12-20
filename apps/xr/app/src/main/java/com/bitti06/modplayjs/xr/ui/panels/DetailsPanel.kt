@@ -40,6 +40,8 @@ import com.bitti06.modplayjs.xr.ui.panel.HomeButton
 import com.bitti06.modplayjs.xr.ui.panel.PanelScaffold
 import com.bitti06.modplayjs.xr.ui.panel.PanelTokens
 import com.bitti06.modplayjs.xr.ui.panel.Scrollbar
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** Which block, if any, currently covers the panel. */
 private enum class Expanded { None, Message, Instruments, Samples }
@@ -58,10 +60,28 @@ private enum class Expanded { None, Message, Instruments, Samples }
  * paints no background at all: the room behind it is the backdrop, and the text
  * carries a shadow so it stays readable while floating.
  */
+private data class DetailsUiSlice(
+    val title: String = "",
+    val details: List<Pair<String, String>> = emptyList(),
+    val message: String = "",
+    val trackDetail: com.bitti06.modplayjs.xr.play.XrPlayer.TrackDetail =
+        com.bitti06.modplayjs.xr.play.XrPlayer.TrackDetail(),
+)
+
 @Composable
 fun DetailsPanel() {
-    val state by XrStore.state.collectAsState()
-    val playback = state.player
+    val playback by remember {
+        XrStore.state
+            .map { s ->
+                DetailsUiSlice(
+                    title = s.player.title,
+                    details = s.player.details,
+                    message = s.player.message,
+                    trackDetail = s.player.trackDetail,
+                )
+            }
+            .distinctUntilChanged()
+    }.collectAsState(initial = DetailsUiSlice())
     var expanded by remember { mutableStateOf(Expanded.None) }
 
     val message =
@@ -144,12 +164,13 @@ fun DetailsPanel() {
 
         // One reference width for all three, so the shares stay relative:
         // the widest block takes the most room, the others keep a usable card.
-        val widest =
+        val widest = remember(message, instruments, samples) {
             maxOf(
                 message.widestLine(),
                 instruments.widestLine(),
                 samples.widestLine(),
             )
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth().weight(1f),

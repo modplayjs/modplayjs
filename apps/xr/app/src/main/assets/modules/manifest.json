@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-29T17:01:01.248Z",
+  "generated": "2026-12-20T11:54:28.657Z",
   "layout": "modules/<name>/index.js",
   "always": [
     "modplayjs-core",
@@ -19,8 +19,8 @@
     "modplayjs-dsp-softmixer": {
       "specifier": "@modplayjs/dsp-softmixer",
       "asset": "modplayjs-dsp-softmixer/index.js",
-      "bytes": 99487,
-      "sha256": "ac92bfedacfcf486ba8c57ae1cb6274761f9a6917d0a9262170f7f50a18459d6",
+      "bytes": 102282,
+      "sha256": "857d3996364d3c421ee46454a67912e679b3450382a2965a42312644d8851387",
       "version": "0.3.1",
       "imports": [
         "@modplayjs/core"
@@ -103,8 +103,8 @@
     "modplayjs-fmt-med": {
       "specifier": "@modplayjs/fmt-med",
       "asset": "modplayjs-fmt-med/index.js",
-      "bytes": 87325,
-      "sha256": "3d226b032713cf795390845d466ed6871659f6ac3fa13d38db4afb3affd80e14",
+      "bytes": 90954,
+      "sha256": "a8347441c2748449dc28dff95ddcf06b80650ae671c6b9146e82fddaa65c101e",
       "version": "0.2.2",
       "imports": [
         "@modplayjs/core"
@@ -167,8 +167,8 @@
     "modplayjs-fmt-s3m": {
       "specifier": "@modplayjs/fmt-s3m",
       "asset": "modplayjs-fmt-s3m/index.js",
-      "bytes": 25112,
-      "sha256": "ad70f80f4b84c644de874156cd4277dfacd6a30c8ba74e47c2c3a26c28ac917e",
+      "bytes": 26264,
+      "sha256": "9ddce96885833013c0882161746648be0a9808597a5966207e820c51c636b224",
       "version": "0.2.2",
       "imports": [
         "@modplayjs/core"
@@ -219,8 +219,8 @@
     "modplayjs-fmt-xm": {
       "specifier": "@modplayjs/fmt-xm",
       "asset": "modplayjs-fmt-xm/index.js",
-      "bytes": 34011,
-      "sha256": "75c6a93e13c8fa2a7c4db0caf014f37dc6916f9654303573dedcfb9972f5c0f0",
+      "bytes": 34656,
+      "sha256": "b6e8bc7849b757a27d976d9186154c89f4ae7ed48457b5cda68d1d7801212bd4",
       "version": "0.2.2",
       "imports": [
         "@modplayjs/core",
@@ -231,8 +231,8 @@
     "modplayjs-out-android": {
       "specifier": "@modplayjs/out-android",
       "asset": "modplayjs-out-android/index.js",
-      "bytes": 3642,
-      "sha256": "56915c70cfc427c4cbccdb8e1048ad0b1340b62b80bf0e787a760f08caffcab1",
+      "bytes": 3640,
+      "sha256": "a334592697257363aaf1bd917563806d115a341247013ac4309be927dc60de1c",
       "version": "0.3.1",
       "imports": []
     },

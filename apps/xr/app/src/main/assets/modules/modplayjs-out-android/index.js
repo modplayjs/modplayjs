@@ -9,7 +9,7 @@ var DEFAULT_SETTINGS = {
     panSeparation: 100,
     sampleRate: null,
     interpolation: 2,
-    numVoices: 32,
+    numVoices: 64,
     tempoFactor: 1
   },
   mixer: {
@@ -21,7 +21,7 @@ var DEFAULT_SETTINGS = {
     modMode: "auto",
     reflectPanels: false
   },
-  sid: { model: 0, videoStandard: null, quality: "light", stereo: 0, volume: 255 },
+  sid: { model: 0, videoStandard: null, quality: "hq", stereo: 0, volume: 255 },
   playback: { repeat: "off", shuffle: false, autoAdvance: true, jamMode: false },
   view: {
     theme: "dark",
@@ -46,7 +46,7 @@ function normaliseSettings(input) {
       panSeparation: clamp(input.transport?.panSeparation ?? d.transport.panSeparation, 0, 200),
       sampleRate: input.transport?.sampleRate ?? d.transport.sampleRate,
       interpolation: input.transport?.interpolation ?? d.transport.interpolation,
-      numVoices: clamp(input.transport?.numVoices ?? d.transport.numVoices, 4, 64),
+      numVoices: clamp(input.transport?.numVoices ?? d.transport.numVoices, 4, 128),
       tempoFactor: Math.min(
         4,
         Math.max(0.25, input.transport?.tempoFactor ?? d.transport.tempoFactor)

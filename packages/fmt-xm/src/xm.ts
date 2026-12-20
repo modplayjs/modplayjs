@@ -1329,6 +1329,32 @@ export function xmLoad(bytes: Uint8Array, ctx: LoadCtx): ModuleData {
     applyMptPreamp(mod);
   }
 
+  // MPT / OpenMPT XM extensions: Yxy (0x22) panbrello, Zxx (0x23) MIDI macro /
+  // resonant filter, \xx (0x24) smooth MIDI macro. Gated strictly on detected
+  // ModPlug Tracker / OpenMPT files so classic FT2 XMs remain untouched.
+  const isMptOrOpenMpt = isMpt116 || isMptOld || trackerName.startsWith('OpenMPT ');
+  if (isMptOrOpenMpt) {
+    let hasFilterMacro = false;
+    for (const pat of mod.patterns) {
+      for (const trk of pat.tracks) {
+        for (const ev of trk.event) {
+          if (ev.fxt === 0x22) {
+            ev.fxt = FX.FX_PANBRELLO;
+          } else if (ev.fxt === 0x23) {
+            ev.fxt = FX.FX_MACRO;
+            hasFilterMacro = true;
+          } else if (ev.fxt === 0x24) {
+            ev.fxt = FX.FX_MACROSMOOTH;
+            hasFilterMacro = true;
+          }
+        }
+      }
+    }
+    if (hasFilterMacro) {
+      quirk |= Quirk.FILTER;
+    }
+  }
+
   // Channel default pans (xm_load.c:1017-1019)
   const chs: Channel[] = [];
   for (let i = 0; i < mod.chn; i++) {

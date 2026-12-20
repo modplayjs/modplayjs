@@ -234,6 +234,42 @@ Java_com_bitti06_modplayjs_engine_V8Engine_nativeRender(JNIEnv* env, jobject, jl
 }
 
 extern "C" JNIEXPORT jint JNICALL
+Java_com_bitti06_modplayjs_engine_V8Engine_nativeRenderInto(
+        JNIEnv* env, jobject, jlong h, jint frames, jfloatArray dest) {
+    Engine* e = engine(h);
+    if (!e || !dest) return -1;
+    v8::Isolate::Scope isolate_scope(e->isolate);
+    v8::HandleScope handle_scope(e->isolate);
+    auto ctx = e->context.Get(e->isolate);
+    v8::Context::Scope context_scope(ctx);
+    v8::TryCatch try_catch(e->isolate);
+    v8::Local<v8::Value> fnv = get_fn(e, "render");
+    if (fnv.IsEmpty() || !fnv->IsFunction()) return 0;
+    v8::Local<v8::Value> args[1] = { v8::Integer::New(e->isolate, frames) };
+    v8::Local<v8::Value> res;
+    if (!fnv.As<v8::Function>()->Call(ctx, fnv, 1, args).ToLocal(&res)) {
+        if (try_catch.HasCaught()) LOGE("render: %s", to_string(e, try_catch.Exception()).c_str());
+        return 0;
+    }
+    if (!res->IsFloat32Array()) {
+        LOGE("render returned non-Float32Array");
+        return 0;
+    }
+    v8::Local<v8::Float32Array> arr = res.As<v8::Float32Array>();
+    const jsize len = static_cast<jsize>(arr->Length());
+    const jsize capacity = env->GetArrayLength(dest);
+    if (len > capacity) {
+        LOGE("stereo block %d floats exceeds the %d-float destination", int(len), int(capacity));
+        return -1;
+    }
+    if (len <= 0) return 0;
+    auto store = arr->Buffer()->GetBackingStore();
+    const auto* base = static_cast<const float*>(store->Data()) + (arr->ByteOffset() / sizeof(float));
+    env->SetFloatArrayRegion(dest, 0, len, base);
+    return len;
+}
+
+extern "C" JNIEXPORT jint JNICALL
 Java_com_bitti06_modplayjs_engine_V8Engine_nativeRenderSpatialInto(
         JNIEnv* env, jobject, jlong h, jint frames, jfloatArray dest) {
     Engine* e = engine(h);
@@ -441,6 +477,87 @@ Java_com_bitti06_modplayjs_engine_V8Engine_nativeMixSpatial(
         SpatialBusMixer::softLimit(g_reverbFloat, g_reverbPcm, frames * 4, 0.8f);
     }
     return 0;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_bitti06_modplayjs_engine_V8Engine_nativeRenderAndMixSpatial(
+        JNIEnv* env, jobject, jlong h, jint sources, jint frames, jfloatArray peaksOut) {
+    Engine* e = engine(h);
+    if (!e || sources <= 0 || frames <= 0) return -1;
+
+    v8::Isolate::Scope isolate_scope(e->isolate);
+    v8::HandleScope handle_scope(e->isolate);
+    auto ctx = e->context.Get(e->isolate);
+    v8::Context::Scope context_scope(ctx);
+    v8::TryCatch try_catch(e->isolate);
+    v8::Local<v8::Value> fnv = get_fn(e, "renderSpatial");
+    if (fnv.IsEmpty() || !fnv->IsFunction()) return 0;
+    v8::Local<v8::Value> args[1] = { v8::Integer::New(e->isolate, frames) };
+    v8::Local<v8::Value> res;
+    if (!fnv.As<v8::Function>()->Call(ctx, fnv, 1, args).ToLocal(&res)) {
+        if (try_catch.HasCaught()) LOGE("renderSpatial: %s", to_string(e, try_catch.Exception()).c_str());
+        return 0;
+    }
+    if (!res->IsFloat32Array()) {
+        LOGE("renderSpatial returned non-Float32Array");
+        return 0;
+    }
+    v8::Local<v8::Float32Array> arr = res.As<v8::Float32Array>();
+    const size_t len = arr->Length();
+    if (len == 0) return 0;
+
+    auto store = arr->Buffer()->GetBackingStore();
+    const auto* base = static_cast<const float*>(store->Data()) + (arr->ByteOffset() / sizeof(float));
+
+    std::lock_guard<std::mutex> lock(g_busMutex);
+    if (!g_busMixer || !g_busFloat || frames > g_busFrames) return -1;
+
+    const int srcCount = std::min(int(sources), SpatialBusMixer::kMaxSources);
+    const size_t expected = size_t(srcCount) * size_t(frames);
+    const float* stemPtr = base;
+    if (len < expected) {
+        // Partial tail block at end-of-module: zero-pad each channel so the final <20 ms plays cleanly.
+        g_stemScratch.assign(expected, 0.f);
+        const int actualFrames = std::min(int(len) / srcCount, int(frames));
+        if (actualFrames > 0) {
+            for (int ch = 0; ch < srcCount; ++ch) {
+                std::memcpy(
+                    g_stemScratch.data() + size_t(ch) * size_t(frames),
+                    base + size_t(ch) * size_t(actualFrames),
+                    size_t(actualFrames) * sizeof(float));
+            }
+        }
+        stemPtr = g_stemScratch.data();
+    }
+
+    if (peaksOut) {
+        const jsize cap = env->GetArrayLength(peaksOut);
+        const int peakCount = std::min(srcCount, int(cap));
+        if (peakCount > 0) {
+            g_paramScratch.resize(size_t(peakCount));
+            for (int ch = 0; ch < peakCount; ++ch) {
+                const float* chPtr = stemPtr + size_t(ch) * size_t(frames);
+                float peak = 0.f;
+                for (int i = 0; i < frames; ++i) {
+                    const float a = std::fabs(chPtr[i]);
+                    if (a > peak) peak = a;
+                }
+                g_paramScratch[size_t(ch)] = peak;
+            }
+            env->SetFloatArrayRegion(peaksOut, 0, peakCount, g_paramScratch.data());
+        }
+    }
+
+    g_busMixer->mix(stemPtr, srcCount, frames, g_busFloat);
+
+    for (int b = 0; b < g_busCount; ++b) {
+        SpatialBusMixer::softLimit(g_busFloat + size_t(b) * size_t(frames), g_busPcm[b], frames, 0.5f);
+    }
+    if (g_reverbPcm) {
+        g_busMixer->renderReverb(g_busFloat, frames, g_reverbFloat);
+        SpatialBusMixer::softLimit(g_reverbFloat, g_reverbPcm, frames * 4, 0.8f);
+    }
+    return static_cast<jint>(len);
 }
 
 extern "C" JNIEXPORT void JNICALL

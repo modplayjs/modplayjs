@@ -22,6 +22,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -52,6 +53,7 @@ fun NowPlayingPanel() {
     val libraryVersion by XrStore.libraryVersion.collectAsState()
     val playback = state.player
     var volume by remember { mutableFloatStateOf(playback.volume.toFloat()) }
+    LaunchedEffect(playback.volume) { volume = playback.volume.toFloat() }
     val currentTrack = state.queue.tracks.getOrNull(state.queue.index)
 
     PanelScaffold(
@@ -112,7 +114,6 @@ fun NowPlayingPanel() {
 
         Visualizer(
             mode = state.settings.view.visualizer,
-            levels = playback.levels,
             channels = playback.channels,
             active = playback.playing,
         )
@@ -245,7 +246,7 @@ fun NowPlayingPanel() {
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        items(playback.channels) { i ->
+                        items(count = playback.channels, key = { it }) { i ->
                             val muted = playback.muted.contains(i)
                             val isSolo = playback.solo == i
                             Box(
@@ -300,11 +301,11 @@ private val FALLBACK_BARS = intArrayOf(8, 16, 24, 12, 20, 7, 22, 11, 17, 6, 19, 
 @Composable
 private fun Visualizer(
     mode: String,
-    levels: List<Float>,
     channels: Int,
     active: Boolean,
 ) {
     if (mode == "off") return
+    val levels by XrStore.levels.collectAsState()
     val bars = maxOf(channels, 1).coerceAtMost(16)
     val barW = 5.dp
     val gap = PanelTokens.GapXs
@@ -319,7 +320,7 @@ private fun Visualizer(
         val radiusPx = 2.dp.toPx()
         val corner = androidx.compose.ui.geometry.CornerRadius(radiusPx, radiusPx)
         for (i in 0 until bars) {
-            val level = levels.getOrElse(i) { 0f }.coerceIn(0f, 1f)
+            val level = if (i < levels.size) levels[i].coerceIn(0f, 1f) else 0f
             val fallback = FALLBACK_BARS[i % 16]
             val barHeightDp =
                 when {

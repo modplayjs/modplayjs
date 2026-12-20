@@ -44,6 +44,8 @@ import com.bitti06.modplayjs.xr.state.XrStore
 import com.bitti06.modplayjs.xr.ui.panel.EmptyNote
 import com.bitti06.modplayjs.xr.ui.panel.PanelScaffold
 import com.bitti06.modplayjs.xr.ui.panel.PanelTokens
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 private val ROW_NUM_WIDTH = 30.dp
 private val CELL_WIDTH = 96.dp
@@ -96,32 +98,54 @@ private fun rememberCellSpacing(): TextUnit {
  * than the visible window; the channel header sits outside the list so it stays
  * pinned while still scrolling sideways with the columns.
  */
+private data class PatternUiSlice(
+    val loaded: Boolean = false,
+    val pattern: com.bitti06.modplayjs.xr.play.XrPlayer.PatternData =
+        com.bitti06.modplayjs.xr.play.XrPlayer.PatternData(),
+    val follow: Boolean = true,
+    val stripDots: Boolean = false,
+    val patternColors: PatternColors = PatternColors(),
+)
+
 @Composable
 fun PatternPanel() {
-    val state by XrStore.state.collectAsState()
-    val viewSettings = state.settings.view
-    // The row has its own flow: it moves about twelve times a second, and the
-    // other panels must not recompose at that rate.
-    val playhead by XrStore.playhead.collectAsState()
-    val pattern = state.player.pattern
+    val ui by remember {
+        XrStore.state
+            .map { s ->
+                PatternUiSlice(
+                    loaded = s.player.loaded,
+                    pattern = s.player.pattern.copy(row = 0),
+                    follow = s.settings.view.follow,
+                    stripDots = s.settings.view.stripDots,
+                    patternColors = s.settings.view.patternColors,
+                )
+            }
+            .distinctUntilChanged()
+    }.collectAsState(initial = PatternUiSlice())
+    val order by remember {
+        XrStore.playhead.map { it.order }.distinctUntilChanged()
+    }.collectAsState(initial = 0)
+    val pattern = ui.pattern
     val listState = rememberLazyListState()
     val scrollState = rememberScrollState()
-    val palette = patternPalette(viewSettings.patternColors)
+    val palette = patternPalette(ui.patternColors)
     val cellSpacing = rememberCellSpacing()
 
     // Classic tracker scroll: keep the active row centered in the viewport
     // (contentPadding = half viewport height) so the pattern scrolls smoothly
     // under a fixed center highlight bar instead of chasing a moving bar.
-    LaunchedEffect(pattern.pattern, pattern.rows, viewSettings.follow) {
-        if (!viewSettings.follow || pattern.rows <= 0) return@LaunchedEffect
-        XrStore.playhead.collect { ph ->
-            val row = ph.row
-            if (row !in 0 until pattern.rows) return@collect
-            listState.scrollToItem(row, 0)
-        }
+    LaunchedEffect(pattern.pattern, pattern.rows, ui.follow) {
+        if (!ui.follow || pattern.rows <= 0) return@LaunchedEffect
+        XrStore.playhead
+            .map { it.row }
+            .distinctUntilChanged()
+            .collect { row ->
+                if (row !in 0 until pattern.rows) return@collect
+                listState.scrollToItem(row, 0)
+            }
     }
 
-    val ordPat = "${playhead.order.toString().padStart(2, '0')}:${pattern.pattern.toString().padStart(2, '0')}"
+    val ordPat = "${order.toString().padStart(2, '0')}:${pattern.pattern.toString().padStart(2, '0')}"
     PanelScaffold(
         title = stringResource(R.string.xr_pattern, ordPat),
         subtitle =
@@ -133,7 +157,7 @@ fun PatternPanel() {
     ) {
         if (pattern.rows == 0 || pattern.cells.isEmpty()) {
             EmptyNote(
-                if (state.player.loaded) {
+                if (ui.loaded) {
                     stringResource(R.string.xr_pattern_empty)
                 } else {
                     stringResource(R.string.xr_no_module)
@@ -171,9 +195,8 @@ fun PatternPanel() {
                                 row = row,
                                 cells = pattern.cells,
                                 channels = pattern.channels,
-                                active = row == playhead.row,
                                 palette = palette,
-                                stripDots = viewSettings.stripDots,
+                                stripDots = ui.stripDots,
                                 cellSpacing = cellSpacing,
                             )
                         }
@@ -235,16 +258,15 @@ private fun PatternRow(
     row: Int,
     cells: List<String>,
     channels: Int,
-    active: Boolean,
     palette: PatternPalette,
     stripDots: Boolean,
     cellSpacing: TextUnit,
 ) {
-    val rowAnnotated = remember(cells, row, channels, palette) {
+    val rowAnnotated = remember(cells, row, channels, palette, stripDots) {
         buildAnnotatedString {
             for (ch in 0 until channels) {
                 val raw = cells.getOrElse(row * channels + ch) { EMPTY_CELL }
-                appendCell(raw, palette)
+                appendCell(if (stripDots) stripDotsFast(raw) else raw, palette)
             }
         }
     }
@@ -256,16 +278,7 @@ private fun PatternRow(
             .channelGrid(channels, palette.line),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            row.toString().padStart(2, '0'),
-            fontSize = CELL_TEXT,
-            fontFamily = FontFamily.Monospace,
-            color = if (active) PanelTokens.Accent else PanelTokens.TextFaint,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.width(ROW_NUM_WIDTH),
-        )
+        RowNumberText(row)
         Text(
             rowAnnotated,
             fontSize = CELL_TEXT,
@@ -276,6 +289,25 @@ private fun PatternRow(
             modifier = Modifier.width(CELL_WIDTH * channels),
         )
     }
+}
+
+/** Isolates row-highlight recomposition to the 2 rows whose active state flips. */
+@Composable
+private fun RowNumberText(row: Int) {
+    val active by remember(row) {
+        XrStore.playhead.map { it.row == row }.distinctUntilChanged()
+    }.collectAsState(initial = false)
+    val label = remember(row) { row.toString().padStart(2, '0') }
+    Text(
+        label,
+        fontSize = CELL_TEXT,
+        fontFamily = FontFamily.Monospace,
+        color = if (active) PanelTokens.Accent else PanelTokens.TextFaint,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier.width(ROW_NUM_WIDTH),
+    )
 }
 
 private data class PatternPalette(

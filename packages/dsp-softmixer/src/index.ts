@@ -165,23 +165,25 @@ function nativeOf(xxs: SampleData): NativeSample {
   const len = xxs.length * chn;
   const scale = bits16 ? 32768 : 128;
   if (bits16) {
-    const buf = new Int16Array(2 + len + TAIL_SLOTS * chn);
+    const pre = 4 * chn;
+    const buf = new Int16Array(pre + len + TAIL_SLOTS * chn);
     for (let i = 0; i < len; i++) {
       let v = Math.round((xxs.data[i] ?? 0) * scale);
       if (v > 32767) v = 32767;
       else if (v < -32768) v = -32768;
-      buf[2 + i] = v;
+      buf[pre + i] = v;
     }
-    nat = { data: buf, pre: 2 };
+    nat = { data: buf, pre };
   } else {
-    const buf = new Int8Array(4 + len + TAIL_SLOTS * chn);
+    const pre = 4 * chn;
+    const buf = new Int8Array(pre + len + TAIL_SLOTS * chn);
     for (let i = 0; i < len; i++) {
       let v = Math.round((xxs.data[i] ?? 0) * scale);
       if (v > 127) v = 127;
       else if (v < -128) v = -128;
-      buf[4 + i] = v;
+      buf[pre + i] = v;
     }
-    nat = { data: buf, pre: 4 };
+    nat = { data: buf, pre };
   }
   // sample.c:408-417 — the extra samples are NOT zero:
   //   for (i = 0; i < extralen; i++)
@@ -228,8 +230,8 @@ interface LoopData {
   bidir: boolean;
   prologueNum: number;
   epilogueNum: number;
-  prologue: number[];
-  epilogue: number[];
+  prologue: Int32Array;
+  epilogue: Int32Array;
 }
 
 function newLoopData(): LoopData {
@@ -242,36 +244,42 @@ function newLoopData(): LoopData {
     bidir: false,
     prologueNum: 0,
     epilogueNum: 0,
-    prologue: [],
-    epilogue: [],
+    prologue: new Int32Array(8),
+    epilogue: new Int32Array(8),
   };
 }
 
 /** Host interp mirror (synced each frame from core.ctx.s.interp). */
 let coreInterp = 1;
 
-/** init_sample_wraparound (mixer.c:224-283). */
+/** init_sample_wraparound (mixer.c:224-283), extended to 3/4 frames for 8-tap sinc. */
 function initSampleWraparound(
   ld: LoopData,
   xxs: SampleData,
   vi: VoiceState,
   interp: number,
+  sinc8 = false,
 ): void {
   ld.active = false;
-  if (interp === 0 /* XMP_INTERP_NEAREST */ ||
+  if ((!sinc8 && interp === 0 /* XMP_INTERP_NEAREST */) ||
     (xxs.flags & SampleFlags.LOOP) === 0) {
     return;
   }
   const nat = nativeOf(xxs);
   ld.nat = nat;
   const stereo = (xxs.flags & SampleFlags.STEREO) !== 0;
-  ld.start = nat.pre + vi.start * (stereo ? 2 : 1);
-  ld.end = nat.pre + vi.end * (stereo ? 2 : 1);
+  const chn = stereo ? 2 : 1;
+  ld.start = nat.pre + vi.start * chn;
+  ld.end = nat.pre + vi.end * chn;
+  const loopSlots = ld.end - ld.start;
+  if (loopSlots <= 0) return;
   ld.firstLoop = (vi.flags & VoiceFlag.SAMPLE_LOOP) === 0;
   ld.active = true;
 
-  ld.prologueNum = LOOP_PROLOGUE * (stereo ? 2 : 1);
-  ld.epilogueNum = LOOP_EPILOGUE * (stereo ? 2 : 1);
+  const pFrames = sinc8 ? 3 : LOOP_PROLOGUE;
+  const eFrames = sinc8 ? 4 : LOOP_EPILOGUE;
+  ld.prologueNum = pFrames * chn;
+  ld.epilogueNum = eFrames * chn;
   ld.bidir = (vi.flags & VoiceFlag.VOICE_BIDIR) !== 0;
 
   const sptr = nat.data;
@@ -286,13 +294,28 @@ function initSampleWraparound(
 
   if (!ld.firstLoop) {
     for (let i = 0; i < prologueNum; i++) {
-      sptr[start - prologueNum + i] = ld.bidir
-        ? sptr[start + i]!
-        : sptr[end - prologueNum + i]!;
+      if (ld.bidir) {
+        // Mirror around loop start (safe even for short loops).
+        const frameOff = Math.floor((prologueNum - 1 - i) / chn);
+        const c = i % chn;
+        const srcFrame = frameOff % (loopSlots / chn);
+        sptr[start - prologueNum + i] = sptr[start + srcFrame * chn + c]!;
+      } else {
+        const off = ((end - prologueNum + i - start) % loopSlots + loopSlots) % loopSlots;
+        sptr[start - prologueNum + i] = sptr[start + off]!;
+      }
     }
   }
   for (let i = 0; i < epilogueNum; i++) {
-    sptr[end + i] = ld.bidir ? sptr[end - 1 - i]! : sptr[start + i]!;
+    if (ld.bidir) {
+      const frameOff = Math.floor(i / chn);
+      const c = i % chn;
+      const loopFrames = loopSlots / chn;
+      const srcFrame = Math.max(0, loopFrames - 1 - (frameOff % loopFrames));
+      sptr[end + i] = sptr[start + srcFrame * chn + c]!;
+    } else {
+      sptr[end + i] = sptr[start + (i % loopSlots)]!;
+    }
   }
 }
 
@@ -335,6 +358,8 @@ export class SoftMixer implements DspPlugin {
   private dischargeFrames = 0;
   /** ticksize × 2 int accumulators (s->buf32). */
   private buf32 = new Int32Array(0);
+  /** Reused loop wraparound state (avoids per-voice per-tick allocation). */
+  private readonly loopData: LoopData = newLoopData();
 
   /**
    * Spatial mode: every module channel is mixed into its own mono bus instead
@@ -432,19 +457,35 @@ export class SoftMixer implements DspPlugin {
       this.renderTick(core, buf32, ticksize);
 
       // downmix_int_16bit (mixer.c:106-131): shift = DOWNMIX_SHIFT - amp.
-      // OpenMPT mode adds channel-count headroom scaling to avoid clipping on
-      // dense multi-channel modules (4ch = 1.0, 6ch = 0.816, 8ch = 0.707, ...).
+      // OpenMPT mode keeps full float32 precision from buf32 and applies
+      // channel-count headroom scaling BEFORE soft limiting, preventing
+      // premature 16-bit hard clipping on dense multi-channel modules.
       const shift = DOWNMIX_SHIFT - this.amplify;
-      const gain =
-        this.mode === 'openmpt'
-          ? (1 / Math.sqrt(Math.max(4, mod.chn) / 4)) / 32768
-          : 1 / 32768;
-      for (let i = 0; i < ticksize * 2; i++) {
-        let smp = buf32[i]! >> shift;
-        if (smp > LIM16_HI) smp = LIM16_HI;
-        else if (smp < LIM16_LO) smp = LIM16_LO;
-        const fi = t * ticksize * 2 + i;
-        if (fi < out.length) out[fi] = smp * gain;
+      if (this.mode === 'openmpt') {
+        const headroom = 1 / Math.sqrt(Math.max(4, mod.chn) / 4);
+        const scale = headroom / (32768 * (1 << shift));
+        const base = t * ticksize * 2;
+        const limit = Math.min(ticksize * 2, out.length - base);
+        for (let i = 0; i < limit; i++) {
+          const x = buf32[i]! * scale;
+          const a = x < 0 ? -x : x;
+          if (a <= 0.92) {
+            out[base + i] = x;
+          } else {
+            const ex = a - 0.92;
+            const y = 0.92 + (0.08 * ex) / (0.08 + ex);
+            out[base + i] = x < 0 ? -y : y;
+          }
+        }
+      } else {
+        const gain = 1 / 32768;
+        for (let i = 0; i < ticksize * 2; i++) {
+          let smp = buf32[i]! >> shift;
+          if (smp > LIM16_HI) smp = LIM16_HI;
+          else if (smp < LIM16_LO) smp = LIM16_LO;
+          const fi = t * ticksize * 2 + i;
+          if (fi < out.length) out[fi] = smp * gain;
+        }
       }
     }
   }
@@ -568,8 +609,9 @@ export class SoftMixer implements DspPlugin {
       }
 
       // init_sample_wraparound (mixer.c:593).
-      const ld = newLoopData();
-      initSampleWraparound(ld, xxs, vi, coreInterp);
+      const useSinc8 = this.mode === 'openmpt';
+      const ld = this.loopData;
+      initSampleWraparound(ld, xxs, vi, coreInterp, useSinc8);
 
       // Ramp size + deltas (mixer.c:595-597). C: int division. The
       // ramp budget carries across chunks (mixer.c:672-680).
@@ -760,14 +802,14 @@ export class SoftMixer implements DspPlugin {
             this.hotswapSample(vi, vi.queued.smp, core);
             const newXxs = core.getSample(vi.smp);
             this.adjustVoiceEnd(vi, newXxs);
-            initSampleWraparound(ld, newXxs, vi, coreInterp);
+            initSampleWraparound(ld, newXxs, vi, coreInterp, useSinc8);
             vi.pos = vi.start;
             xxs = newXxs;
             continue;
           }
           if (this.loopReposition(vi, xxs)) {
             resetSampleWraparound(ld);
-            initSampleWraparound(ld, xxs, vi, coreInterp);
+            initSampleWraparound(ld, xxs, vi, coreInterp, useSinc8);
           }
         }
       } // while size
@@ -824,17 +866,19 @@ export class SoftMixer implements DspPlugin {
    */
   private downmixStems(buf32: Int32Array, ticksize: number): void {
     const shift = DOWNMIX_SHIFT - this.amplify;
+    // Preserve full float32 dynamic range into the native spatial bus mixer
+    // (no premature 16-bit quantization/clipping) and sum stereo samples
+    // (L + R) * 0.5 instead of dropping the right channel.
+    const invScale = 1 / (32768 * (1 << shift));
     for (let ch = 0; ch < this.stemBuf.length; ch++) {
       const src = this.stemBuf[ch]!;
       const dst = this.stemOut[ch]!;
       for (let i = 0; i < ticksize; i++) {
-        const v = src[i * 2]!;
-        buf32[i * 2] = (buf32[i * 2] ?? 0) + v;
-        buf32[i * 2 + 1] = (buf32[i * 2 + 1] ?? 0) + v;
-        let smp = v >> shift;
-        if (smp > LIM16_HI) smp = LIM16_HI;
-        else if (smp < LIM16_LO) smp = LIM16_LO;
-        dst[i] = smp / 32768;
+        const vL = src[i * 2]!;
+        const vR = src[i * 2 + 1]!;
+        buf32[i * 2] = (buf32[i * 2] ?? 0) + vL;
+        buf32[i * 2 + 1] = (buf32[i * 2 + 1] ?? 0) + vR;
+        dst[i] = ((vL + vR) * 0.5) * invScale;
       }
     }
   }
@@ -1021,14 +1065,15 @@ export class SoftMixer implements DspPlugin {
     b0: number, s1: number,
     b1: number, s2: number,
   ): number {
-    const SPLIT_BITS = 11;
-    const SPLIT = 1 << SPLIT_BITS; // 2048
-    const cHi = (c: number): number => Math.floor(c / SPLIT);
-    const cLo = (c: number): number => c - Math.floor(c / SPLIT) * SPLIT;
-    const P =
-      cHi(a0) * s0 + cHi(b0) * s1 + cHi(b1) * s2;
-    const Q =
-      cLo(a0) * s0 + cLo(b0) * s1 + cLo(b1) * s2;
+    const SPLIT = 2048; // 1 << 11
+    const aHi = Math.floor(a0 / SPLIT);
+    const aLo = a0 - aHi * SPLIT;
+    const b0Hi = Math.floor(b0 / SPLIT);
+    const b0Lo = b0 - b0Hi * SPLIT;
+    const b1Hi = Math.floor(b1 / SPLIT);
+    const b1Lo = b1 - b1Hi * SPLIT;
+    const P = aHi * s0 + b0Hi * s1 + b1Hi * s2;
+    const Q = aLo * s0 + b0Lo * s1 + b1Lo * s2;
     const q = Math.floor(P / SPLIT);
     const rem = P - q * SPLIT; // 0 <= rem < SPLIT
     const t = rem * SPLIT + Q;
@@ -1091,6 +1136,22 @@ export class SoftMixer implements DspPlugin {
     let p = posInt;
     let f = frac;
     const rampFrames = samples - rsize;
+    const c2 = chn << 1;
+    const c3 = c2 + chn;
+    const c4 = chn << 2;
+    const absStep = stepFixed < 0 ? -stepFixed : stepFixed;
+    const sincLut =
+      family === 3
+        ? absStep <= 68813 /* ~1.05 << 16 */
+          ? SINC8_BANDS[0]!
+          : absStep <= 95027 /* ~1.45 << 16 */
+            ? SINC8_BANDS[1]!
+            : absStep <= 137626 /* ~2.10 << 16 */
+              ? SINC8_BANDS[2]!
+              : SINC8_BANDS[3]!
+        : SINC8_BANDS[0]!;
+    const sincSh = bits16 ? 14 : 6;
+    const splineSh = bits16 ? SPLINE_SHIFT : SPLINE_SHIFT - 8;
 
     let bufPos = bufPos0;
     for (let n = 0; n < samples; n++) {
@@ -1118,27 +1179,42 @@ export class SoftMixer implements DspPlugin {
           smpR = smpL;
         }
       } else if (family === 3) {
-        // OpenMPT-style 8-tap Blackman-windowed sinc (256 phases, 14-bit fixed).
+        // OpenMPT-style 8-tap Kaiser-windowed sinc (256 phases, cutoff-adapted, 14-bit fixed).
         const phase = (f >> (SMIX_SHIFT - 8)) & 255;
         const base = phase << 3;
-        const sh = bits16 ? 14 : 6;
-        const conv8 = (idx: number): number => {
-          const c2 = chn << 1;
-          const c3 = c2 + chn;
-          const c4 = chn << 2;
-          return (
-            SINC8_LUT[base]! * (sptr[idx - c3] ?? 0) +
-            SINC8_LUT[base + 1]! * (sptr[idx - c2] ?? 0) +
-            SINC8_LUT[base + 2]! * (sptr[idx - chn] ?? 0) +
-            SINC8_LUT[base + 3]! * (sptr[idx] ?? 0) +
-            SINC8_LUT[base + 4]! * (sptr[idx + chn] ?? 0) +
-            SINC8_LUT[base + 5]! * (sptr[idx + c2] ?? 0) +
-            SINC8_LUT[base + 6]! * (sptr[idx + c3] ?? 0) +
-            SINC8_LUT[base + 7]! * (sptr[idx + c4] ?? 0)
-          ) >> sh;
-        };
-        smpL = conv8(p);
-        smpR = stereo ? conv8(p + 1) : smpL;
+        const k0 = sincLut[base]!;
+        const k1 = sincLut[base + 1]!;
+        const k2 = sincLut[base + 2]!;
+        const k3 = sincLut[base + 3]!;
+        const k4 = sincLut[base + 4]!;
+        const k5 = sincLut[base + 5]!;
+        const k6 = sincLut[base + 6]!;
+        const k7 = sincLut[base + 7]!;
+        smpL =
+          (k0 * (sptr[p - c3] ?? 0) +
+            k1 * (sptr[p - c2] ?? 0) +
+            k2 * (sptr[p - chn] ?? 0) +
+            k3 * (sptr[p] ?? 0) +
+            k4 * (sptr[p + chn] ?? 0) +
+            k5 * (sptr[p + c2] ?? 0) +
+            k6 * (sptr[p + c3] ?? 0) +
+            k7 * (sptr[p + c4] ?? 0)) >>
+          sincSh;
+        if (stereo) {
+          const pr = p + 1;
+          smpR =
+            (k0 * (sptr[pr - c3] ?? 0) +
+              k1 * (sptr[pr - c2] ?? 0) +
+              k2 * (sptr[pr - chn] ?? 0) +
+              k3 * (sptr[pr] ?? 0) +
+              k4 * (sptr[pr + chn] ?? 0) +
+              k5 * (sptr[pr + c2] ?? 0) +
+              k6 * (sptr[pr + c3] ?? 0) +
+              k7 * (sptr[pr + c4] ?? 0)) >>
+            sincSh;
+        } else {
+          smpR = smpL;
+        }
       } else {
         // SPLINE_8BIT/16BIT (mix_all.c:73-88).
         const fIdx = f >> SPLINE_FRACSHIFT;
@@ -1147,12 +1223,23 @@ export class SoftMixer implements DspPlugin {
         const L1 = cubic_spline_lut1[f2]!;
         const L2 = cubic_spline_lut2[f2]!;
         const L3 = cubic_spline_lut3[f2]!;
-        const sh = bits16 ? SPLINE_SHIFT : SPLINE_SHIFT - 8;
-        const conv = (idx: number): number =>
-          (L0 * (sptr[idx - chn] ?? 0) + L1 * (sptr[idx] ?? 0) +
-            L3 * (sptr[idx + (chn << 1)] ?? 0) + L2 * (sptr[idx + chn] ?? 0)) >> sh;
-        smpL = conv(p);
-        smpR = stereo ? conv(p + 1) : smpL;
+        smpL =
+          (L0 * (sptr[p - chn] ?? 0) +
+            L1 * (sptr[p] ?? 0) +
+            L3 * (sptr[p + c2] ?? 0) +
+            L2 * (sptr[p + chn] ?? 0)) >>
+          splineSh;
+        if (stereo) {
+          const pr = p + 1;
+          smpR =
+            (L0 * (sptr[pr - chn] ?? 0) +
+              L1 * (sptr[pr] ?? 0) +
+              L3 * (sptr[pr + c2] ?? 0) +
+              L2 * (sptr[pr + chn] ?? 0)) >>
+            splineSh;
+        } else {
+          smpR = smpL;
+        }
       }
 
       if (filterActive) {
@@ -1294,14 +1381,30 @@ export function createSoftMixerPlugin(options?: SoftMixerOptions): DspPlugin {
 }
 
 /** Raw Paula state introspection for players/tools. */
+/** Modified Bessel function I0(x) for Kaiser windowing. */
+function besselI0(x: number): number {
+  let sum = 1.0;
+  let term = 1.0;
+  const half = x * 0.5;
+  for (let k = 1; k <= 20; k++) {
+    term *= (half / k) * (half / k);
+    sum += term;
+    if (term < 1e-12 * sum) break;
+  }
+  return sum;
+}
+
 /**
- * 8-tap Blackman-windowed sinc table (256 fractional phases, 14-bit fixed
- * point, DC-normalized per phase) for `mode = 'openmpt'`.
+ * Build an 8-tap Kaiser-windowed sinc table (beta = 9.6377, OpenMPT stopband
+ * ~-96 dB, 256 fractional phases, 14-bit fixed point, DC-normalized per phase)
+ * at a given normalized low-pass cutoff (0 < cutoff <= 1).
  */
-const SINC8_LUT: Int16Array = (() => {
+function buildKaiserSinc8(cutoff: number): Int16Array {
   const phases = 256;
   const taps = 8;
   const half = 4;
+  const beta = 9.6377;
+  const invI0 = 1.0 / besselI0(beta);
   const lut = new Int16Array(phases * taps);
   const raw = new Float64Array(taps);
   for (let p = 0; p < phases; p++) {
@@ -1309,12 +1412,13 @@ const SINC8_LUT: Int16Array = (() => {
     let sum = 0;
     for (let t = 0; t < taps; t++) {
       const x = (t - 3) - frac; // tap 3 = pos 0, tap 4 = pos +1
-      const sinc = Math.abs(x) < 1e-9 ? 1.0 : Math.sin(Math.PI * x) / (Math.PI * x);
-      const u = (x + half) / taps; // [0, 1]
+      const ax = x * cutoff;
+      const sinc = Math.abs(ax) < 1e-9 ? cutoff : Math.sin(Math.PI * ax) / (Math.PI * x);
+      const u = x / half; // [-1, 1]
       const win =
-        u <= 0 || u >= 1
+        Math.abs(u) >= 1.0
           ? 0
-          : 0.42 - 0.5 * Math.cos(2 * Math.PI * u) + 0.08 * Math.cos(4 * Math.PI * u);
+          : besselI0(beta * Math.sqrt(1.0 - u * u)) * invI0;
       const v = sinc * win;
       raw[t] = v;
       sum += v;
@@ -1326,6 +1430,18 @@ const SINC8_LUT: Int16Array = (() => {
     }
   }
   return lut;
-})();
+}
+
+/**
+ * Multi-band 8-tap Kaiser-windowed sinc tables for `mode = 'openmpt'`:
+ * band 0 = upsampling / unity (cutoff 1.0), bands 1..3 = progressively lower
+ * cutoff for upward pitch-shifting (downsampling) to suppress foldback aliasing.
+ */
+const SINC8_BANDS: readonly Int16Array[] = [
+  buildKaiserSinc8(1.0),
+  buildKaiserSinc8(0.75),
+  buildKaiserSinc8(0.5),
+  buildKaiserSinc8(0.3),
+];
 
 export { PaulaState, PAULA_HZ, MINIMUM_INTERVAL, BLEP_SIZE } from './paula.js';

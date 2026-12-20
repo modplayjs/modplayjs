@@ -145,9 +145,13 @@ function mmdXlatFx(event, bpmOn, bpmlen, med8ch, hexvol) {
             event.fxp = 2;
             break;
           case 248:
-          // turn filter off
+            event.fxt = FX.FX_EXTENDED;
+            event.fxp = 0;
+            break;
           case 249:
-          // turn filter on
+            event.fxt = FX.FX_EXTENDED;
+            event.fxp = 1;
+            break;
           case 250:
           // MIDI pedal on
           case 251:
@@ -1087,10 +1091,11 @@ function mmd1Load(bytes, ctx) {
     seek(start + blockarr[i]);
     let numtracks;
     let lines;
+    let blockInfoPtr = 0;
     if (ver > 0) {
       numtracks = u16();
       lines = u16();
-      u32();
+      blockInfoPtr = u32();
     } else {
       numtracks = u8();
       lines = u8();
@@ -1138,6 +1143,47 @@ function mmd1Load(bytes, ctx) {
           mmdXlatFx(e, bpmOn, bpmlen, med8ch, hexvol);
           perTrack[k][j] = e;
           p += 4;
+        }
+      }
+      if (blockInfoPtr !== 0 && start + blockInfoPtr + 16 <= bytes.length) {
+        seek(start + blockInfoPtr + 12);
+        const pageTablePtr = u32();
+        if (pageTablePtr !== 0 && start + pageTablePtr + 4 <= bytes.length) {
+          seek(start + pageTablePtr);
+          const numPages = Math.min(u16(), 8);
+          u16();
+          const pagePtrs = [];
+          for (let pg = 0; pg < numPages; pg++) {
+            if (pos + 4 > bytes.length) break;
+            pagePtrs.push(u32());
+          }
+          const pageSize = numtracks * rows * 2;
+          for (const pagePtr of pagePtrs) {
+            if (pagePtr === 0 || start + pagePtr + pageSize > bytes.length) continue;
+            let pp = start + pagePtr;
+            for (let j = 0; j < rows; j++) {
+              for (let k = 0; k < numtracks; k++) {
+                const cmd = bytes[pp];
+                const val = bytes[pp + 1];
+                pp += 2;
+                if (cmd === 0 && val === 0) continue;
+                if (k >= chn) continue;
+                const target = perTrack[k][j];
+                const tmp = { note: target.note, ins: target.ins, vol: 0, fxt: cmd, fxp: val, f2t: 0, f2p: 0 };
+                mmdXlatFx(tmp, bpmOn, bpmlen, med8ch, hexvol);
+                if (tmp.vol && !target.vol) target.vol = tmp.vol;
+                if (tmp.fxt !== 0 || tmp.fxp !== 0) {
+                  if (target.fxt === 0 && target.fxp === 0) {
+                    target.fxt = tmp.fxt;
+                    target.fxp = tmp.fxp;
+                  } else if (target.f2t === 0 && target.f2p === 0) {
+                    target.f2t = tmp.fxt;
+                    target.f2p = tmp.fxp;
+                  }
+                }
+              }
+            }
+          }
         }
       }
     } else {
@@ -1528,7 +1574,7 @@ function mmd3Load(bytes, ctx) {
     seek(start + blockarr[i]);
     const blockNumtracks = u16();
     const blockLines = u16();
-    u32();
+    const blockInfoPtr = u32();
     const rows = blockLines + 1;
     const size = blockNumtracks * rows * 4;
     if (pos + size > bytes.length) {
@@ -1555,6 +1601,47 @@ function mmd3Load(bytes, ctx) {
         mmdXlatFx(e, bpmOn, bpmlen, med8ch, hexvol);
         perTrack[k][j] = e;
         p += 4;
+      }
+    }
+    if (blockInfoPtr !== 0 && start + blockInfoPtr + 16 <= bytes.length) {
+      seek(start + blockInfoPtr + 12);
+      const pageTablePtr = u32();
+      if (pageTablePtr !== 0 && start + pageTablePtr + 4 <= bytes.length) {
+        seek(start + pageTablePtr);
+        const numPages = Math.min(u16(), 8);
+        u16();
+        const pagePtrs = [];
+        for (let pg = 0; pg < numPages; pg++) {
+          if (pos + 4 > bytes.length) break;
+          pagePtrs.push(u32());
+        }
+        const pageSize = blockNumtracks * rows * 2;
+        for (const pagePtr of pagePtrs) {
+          if (pagePtr === 0 || start + pagePtr + pageSize > bytes.length) continue;
+          let pp = start + pagePtr;
+          for (let j = 0; j < rows; j++) {
+            for (let k = 0; k < blockNumtracks; k++) {
+              const cmd = bytes[pp];
+              const val = bytes[pp + 1];
+              pp += 2;
+              if (cmd === 0 && val === 0) continue;
+              if (k >= chn) continue;
+              const target = perTrack[k][j];
+              const tmp = { note: target.note, ins: target.ins, vol: 0, fxt: cmd, fxp: val, f2t: 0, f2p: 0 };
+              mmdXlatFx(tmp, bpmOn, bpmlen, med8ch, hexvol);
+              if (tmp.vol && !target.vol) target.vol = tmp.vol;
+              if (tmp.fxt !== 0 || tmp.fxp !== 0) {
+                if (target.fxt === 0 && target.fxp === 0) {
+                  target.fxt = tmp.fxt;
+                  target.fxp = tmp.fxp;
+                } else if (target.f2t === 0 && target.f2p === 0) {
+                  target.f2t = tmp.fxt;
+                  target.f2p = tmp.fxp;
+                }
+              }
+            }
+          }
+        }
       }
     }
     const tracksArr = [];

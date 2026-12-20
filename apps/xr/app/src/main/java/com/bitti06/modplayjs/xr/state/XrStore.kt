@@ -46,6 +46,10 @@ object XrStore {
     private val _playhead = MutableStateFlow(Playhead())
     val playhead: StateFlow<Playhead> = _playhead.asStateFlow()
 
+    /** Live channel peak levels (~25 Hz); only Visualizer and DebugPanel read it. */
+    private val _levels = MutableStateFlow(FloatArray(0))
+    val levels: StateFlow<FloatArray> = _levels.asStateFlow()
+
     /** Bumped when the library changes from outside a panel (SAF picker). */
     private val _libraryVersion = MutableStateFlow(0)
     val libraryVersion: StateFlow<Int> = _libraryVersion.asStateFlow()
@@ -126,6 +130,7 @@ object XrStore {
 
         scope.launch { player.state.collect { refresh(freeLayout.value, passthrough.value) } }
         scope.launch { player.playhead.collect { _playhead.value = it } }
+        scope.launch { player.levelsFlow.collect { _levels.value = it } }
         scope.launch { playlist.version.collect { refresh(freeLayout.value, passthrough.value) } }
         scope.launch { _libraryVersion.collect { refresh(freeLayout.value, passthrough.value) } }
         scope.launch { overlays.collect { refresh(freeLayout.value, passthrough.value) } }

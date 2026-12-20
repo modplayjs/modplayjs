@@ -174,6 +174,13 @@ class XrPlayer(
     private val _playhead = MutableStateFlow(Playhead())
     val playhead: StateFlow<Playhead> = _playhead.asStateFlow()
 
+    /**
+     * Live channel peak levels on their own flow (~25 Hz) so Visualizer and
+     * DebugPanel animate smoothly without recomposing unrelated panels.
+     */
+    private val _levels = MutableStateFlow(FloatArray(0))
+    val levelsFlow: StateFlow<FloatArray> = _levels.asStateFlow()
+
     @Volatile
     private var engine: V8Engine? = null
     private val settingsStore = SettingsStore(context)
@@ -376,7 +383,8 @@ class XrPlayer(
     private val scratchShort = ShortArray(BLOCK * 2)
 
     /** Reused destination for the mono stems; no per-block JNI allocation. */
-    private val spatialScratch = FloatArray(MAX_SOURCES * BLOCK)
+    private val stereoScratch = FloatArray(BLOCK * 2)
+    private val peakScratch = FloatArray(MAX_SOURCES)
 
     /** Silence for the bus gate; allocated once. */
     private val silentBytes = ByteArray(BLOCK * BYTES_PER_SAMPLE)
@@ -843,24 +851,31 @@ class XrPlayer(
                 if (!busesReady) runCatching { Thread.sleep(4) }
                 return
             }
-            val stems = spatialScratch
-            val n = eng.renderSpatialInto(stems, BLOCK)
-            if (n >= outChannels * BLOCK) {
-                writeBuses(stems)
+            val channels = outChannels
+            if (channels <= 0 || busTracks.isEmpty()) return
+            val wantPeaks = debugVisible || settings.view.visualizer != "off"
+            val peaks = if (wantPeaks) peakScratch else null
+            val n = eng.renderAndMixSpatial(channels, BLOCK, peaks)
+            if (n > 0) {
+                if (wantPeaks) {
+                    if (levels.size != channels) levels = FloatArray(channels)
+                    for (ch in 0 until channels) {
+                        val peak = peakScratch[ch]
+                        levels[ch] = if (peak > levels[ch]) peak else levels[ch] * 0.85f
+                    }
+                }
+                flushBusTracks()
                 return
             }
-            // A short block is the tail of a module: drop it and let the next
-            // pass report the end. Switching to stereo here used to tear down
-            // the spatial path for the rest of the session.
-            if (n <= 0) {
+            if (n == 0) {
                 playing = false
                 publish(false)
                 notifyEnded()
             }
             return
         }
-        val frames = eng.render(BLOCK)
-        if (frames.isEmpty()) {
+        val n = eng.renderInto(stereoScratch, BLOCK)
+        if (n <= 0) {
             if (playing) {
                 playing = false
                 publish(false)
@@ -868,44 +883,18 @@ class XrPlayer(
             }
             return
         }
-        val n = frames.size
         val out = outputs.firstOrNull()?.track
         if (out == null) {
             outputMode = 0
             return
         }
-        out.write(frames, 0, n, AudioTrack.WRITE_BLOCKING)
+        out.write(stereoScratch, 0, n, AudioTrack.WRITE_BLOCKING)
     }
 
     /**
-     * Mix the stems into the fixed buses and write every bus track.
-     *
-     * The native side does distance, air absorption, occlusion, the bass split
-     * and the pan; Kotlin only reads the peak levels for the debug view and
-     * hands the direct buffers to the tracks. No per-channel track exists any
-     * more, so the write cost is 32 buffers regardless of the module size.
+     * Write the direct bus buffers already filled by `renderAndMixSpatial`.
      */
-    private fun writeBuses(stems: FloatArray) {
-        val channels = outChannels
-        val eng = engine ?: return
-        if (channels <= 0 || !busesReady || busTracks.isEmpty()) return
-
-        if (debugVisible || settings.view.visualizer != "off") {
-            if (levels.size != channels) levels = FloatArray(channels)
-            for (ch in 0 until channels) {
-                var peak = 0f
-                val base = ch * BLOCK
-                for (i in 0 until BLOCK) {
-                    val v = stems[base + i]
-                    val a = if (v < 0f) -v else v
-                    if (a > peak) peak = a
-                }
-                levels[ch] = if (peak > levels[ch]) peak else levels[ch] * 0.85f
-            }
-        }
-
-        if (eng.mixSpatial(stems, channels, BLOCK) != 0) return
-
+    private fun flushBusTracks() {
         for (b in busTracks.indices) {
             val buf = busBuffers[b]
             buf.clear()
@@ -2176,14 +2165,15 @@ class XrPlayer(
             publishPlayhead()
         }
 
-        // Marker size does not need a state publish, so it runs on its own
-        // timer. 25 Hz with a 0.01 step keeps the size motion smooth at arm's
-        // length: at 10 Hz the same motion reads as a slideshow (one visible
-        // step per beat), and the slow level envelope behind it made the
-        // markers drift in slow motion instead of pulsing with the music.
-        if (debugVisible && outputMode == 2 && now - lastMarkerAt >= MARKER_MS) {
+        // Levels & marker sizes run on their own 25 Hz timer, decoupled from
+        // the full state snapshot so Visualizer / DebugPanel stay smooth
+        // without recomposing unrelated panels.
+        val wantLevels = debugVisible || settings.view.visualizer != "off"
+        if (wantLevels && outputMode == 2 && now - lastMarkerAt >= MARKER_MS) {
             lastMarkerAt = now
-            applyMarkerLevels()
+            if (debugVisible) applyMarkerLevels()
+            val cur = levels
+            if (cur.isNotEmpty()) _levels.value = cur.copyOf()
         }
 
         // Spatial placement follows the mix. `rebuildOutputs` runs inside
@@ -2444,7 +2434,8 @@ class XrPlayer(
 
         /** How often listener distance, occlusion and spread are pushed. */
         private const val SOURCE_MS = 100L
-        private const val SNAPSHOT_ACTIVE_MS = 500L
+        /** Full snapshot() serializes track/channel metadata; 1 s matches the 1 s clock display. */
+        private const val SNAPSHOT_ACTIVE_MS = 1000L
         private const val SNAPSHOT_IDLE_MS = 1000L
 
         /**

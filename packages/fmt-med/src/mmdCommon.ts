@@ -204,8 +204,14 @@ export function mmdXlatFx(
             event.fxt = FX.FX_MED_RETRIG;
             event.fxp = 0x02;
             break;
-          case 0xf8: // turn filter off
-          case 0xf9: // turn filter on
+          case 0xf8: // turn filter off (Amiga LED filter off)
+            event.fxt = FX.FX_EXTENDED;
+            event.fxp = 0x00;
+            break;
+          case 0xf9: // turn filter on (Amiga LED filter on)
+            event.fxt = FX.FX_EXTENDED;
+            event.fxp = 0x01;
+            break;
           case 0xfa: // MIDI pedal on
           case 0xfb: // MIDI pedal off
           case 0xfd: // set pitch

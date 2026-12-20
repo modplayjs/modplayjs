@@ -134,10 +134,13 @@ private:
         std::vector<float> delayBuf;  // raw stem history for the tap reads
         int delayIdx = 0;
 
-        Biquad lowPass;   // bass split, 2nd order Butterworth at 90 Hz
-        Biquad highPass;
+        Biquad lowPass1;  // bass split, 4th-order Linkwitz-Riley (2x Butterworth) at 90 Hz
+        Biquad lowPass2;
+        Biquad highPass1;
+        Biquad highPass2;
         float airState = 0.f;      // one-pole for air absorption + occlusion
-        float airCoef = 0.f;
+        float airCoef = 1.f;       // 1.0 = bypass
+        float reflLpfState = 0.f;  // wall absorption damping for early reflections
 
         float tgtHigh = 0.f;       // occlusion/distance gain, high path
         float tgtLow = 0.f;        // same for the omni low path
@@ -174,8 +177,8 @@ private:
     };
 
     struct ReverbChannel {
-        Comb combs[4];
-        Allpass allpasses[2];
+        Comb combs[8];
+        Allpass allpasses[4];
 
         float process(float x);
         void configure(int sampleRate, float rt60, int offset, bool allocBuffers);

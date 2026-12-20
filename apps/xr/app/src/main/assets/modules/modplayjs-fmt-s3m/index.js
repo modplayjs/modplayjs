@@ -125,13 +125,23 @@ var FX_TABLE = [
 ];
 var FX_SETPAN = FX.FX_SETPAN;
 var FX_SURROUND = FX.FX_SURROUND;
-function xlatFx(_c, e) {
+function xlatFx(_c, e, mptExt) {
   const h = MSN(e.fxp);
   const l = LSN(e.fxp);
+  if (mptExt) {
+    if (e.fxt === 25) {
+      e.fxt = FX.FX_PANBRELLO;
+      return false;
+    }
+    if (e.fxt === 26) {
+      e.fxt = FX.FX_MACRO;
+      return true;
+    }
+  }
   if (e.fxt >= FX_TABLE.length) {
     e.fxt = 0;
     e.fxp = 0;
-    return;
+    return false;
   }
   e.fxt = FX_TABLE[e.fxt];
   switch (e.fxt) {
@@ -157,12 +167,39 @@ function xlatFx(_c, e) {
           e.fxp = LSN(e.fxp) | EX_TREMOLO_WF << 4;
           break;
         case 5:
+          if (mptExt && l <= 3) {
+            e.fxt = FX.FX_PANBRELLO_WF;
+            e.fxp = l;
+          } else {
+            e.fxt = 0;
+            e.fxp = 0;
+          }
+          break;
         case 6:
         case 7:
-        case 9:
-        case 10:
           e.fxt = 0;
           e.fxp = 0;
+          break;
+        case 9:
+          if (mptExt && (l === 0 || l === 1)) {
+            e.fxt = FX.FX_SURROUND;
+            e.fxp = l;
+          } else if (mptExt && (l === 14 || l === 15)) {
+            e.fxt = FX.FX_REVERSE;
+            e.fxp = l - 14;
+          } else {
+            e.fxt = 0;
+            e.fxp = 0;
+          }
+          break;
+        case 10:
+          if (mptExt) {
+            e.fxt = FX.FX_HIOFFSET;
+            e.fxp = l;
+          } else {
+            e.fxt = 0;
+            e.fxp = 0;
+          }
           break;
         case 8:
           e.fxt = FX_SETPAN;
@@ -198,6 +235,7 @@ function xlatFx(_c, e) {
       e.fxp = 0;
       break;
   }
+  return false;
 }
 function schismTrackerDate(year, month, day) {
   let mm = (month + 9) % 12;
@@ -472,6 +510,8 @@ function s3mLoad(bytes, ctx) {
     }
     tracksByEvent.push(tracks);
   }
+  const isMptOrOpenMpt = trackerName.startsWith("ModPlug Tracker") || trackerName.startsWith("OpenMPT ");
+  let hasFilterMacro = false;
   for (let i = 0; i < pat; i++) {
     const tracks = tracksByEvent[i];
     if (ppPat[i] === 0) {
@@ -524,12 +564,17 @@ function s3mLoad(bytes, ctx) {
         if (patPos + 2 > size) fail("S3M: read error in pattern data");
         event.fxt = bytes[patPos];
         event.fxp = bytes[patPos + 1];
-        xlatFx(c, event);
+        if (xlatFx(c, event, isMptOrOpenMpt)) {
+          hasFilterMacro = true;
+        }
         remaining -= 2;
         patPos += 2;
       }
     }
     patterns.push({ rows: 64, tracks });
+  }
+  if (hasFilterMacro) {
+    quirk |= Quirk.FILTER;
   }
   const instruments = [];
   const rawSamples = [];

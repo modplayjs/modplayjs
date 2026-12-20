@@ -1,5 +1,19 @@
 # @modplayjs/xr
 
+## 0.5.5
+
+### Minor Changes
+
+- [`a906855`](https://github.com/modplayjs/modplayjs/commit/a906855) - Add **OpenMPT** mixer mode (`XMP` / `OpenMPT` / `Paula`) with 8-tap Blackman-windowed sinc resampling and multi-channel headroom scaling.
+- [`3d84284`](https://github.com/modplayjs/modplayjs/commit/3d84284) / [`0f62f95`](https://github.com/modplayjs/modplayjs/commit/0f62f95) - Strict 4-channel Amiga MOD allowlist for Paula/A500 LED filtering (non-Amiga and 6ch+ MODs full-bypass), plus mixer ramping (`Off` / `Normal` / `Sensitive`) and `MOD Mode` (`Auto` / `PT1` / `NT` / `FT2`) settings.
+- [`8124059`](https://github.com/modplayjs/modplayjs/commit/8124059) - Add `vrc-mark: first frame` marker and `VRC.Quest.Performance.3` cold-start check in `vrc-check`.
+
+### Patch Changes
+
+- [`39bda2e`](https://github.com/modplayjs/modplayjs/commit/39bda2e) - Preserve Paula BLEP filter state across audio ticks (fixes reset on every tick), gate the LED filter switch on Paula mode, hide SID settings when not playing a SID, and guard `body.head.id == 0L` in `readHeadPose()` to stop startup entity-0 stack traces.
+- [`06a0742`](https://github.com/modplayjs/modplayjs/commit/06a0742) - Drop stale async spatial polls across output rebuilds (fixes double spatial bus registration) and move existing channel markers in-place on settle instead of destroying and recreating them.
+- [`5f3e54b`](https://github.com/modplayjs/modplayjs/commit/5f3e54b) - Default XR layout to Stationary (`freeLayout = false`), default interpolation to Cubic Spline (`2`), add the Interpolation switch to the Mixer tab, and render disabled `OptionRow` chips greyed-out while preserving their selected state.
+
 ## 0.2.0
 
 ### Minor Changes

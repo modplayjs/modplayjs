@@ -10,11 +10,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -30,8 +34,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.bitti06.modplayjs.engine.AndroidSettings
 import com.bitti06.modplayjs.engine.ModuleCatalog
 import com.bitti06.modplayjs.xr.BuildConfig
@@ -167,16 +173,65 @@ fun SettingsPanel() {
                                         ),
                                     )
                                 }
-                                StepperRow(stringResource(R.string.xr_ring), String.format(Locale.US, "%.1f m", radius)) { step ->
-                                    radius = (radius + step).coerceIn(0.8f, 5.0f)
+                                val applyRadius: (Float) -> Unit = { next ->
+                                    val clamped = ((next * 10f).roundToInt() / 10f).coerceIn(0.8f, 5.0f)
+                                    radius = clamped
                                     radiusManual = true
-                                    XrStore.setRadius(radius)
+                                    XrStore.setRadius(clamped)
                                 }
-                                if (radiusManual) {
-                                    Chip(stringResource(R.string.xr_auto)) {
-                                        XrStore.resetRadiusAuto()
-                                        radiusManual = false
+                                Column(verticalArrangement = Arrangement.spacedBy(PanelTokens.GapXs)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(PanelTokens.GapSm),
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.xr_ring),
+                                            fontSize = PanelTokens.Body,
+                                            color = PanelTokens.TextDim,
+                                        )
+                                        Spacer(Modifier.weight(1f))
+                                        Text(
+                                            String.format(Locale.US, "%.1f m", radius),
+                                            fontSize = PanelTokens.Body,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = PanelTokens.AccentWarm,
+                                        )
+                                        if (radiusManual) {
+                                            Chip(stringResource(R.string.xr_auto)) {
+                                                XrStore.resetRadiusAuto()
+                                                radiusManual = false
+                                            }
+                                        }
                                     }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(PanelTokens.GapXs),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Chip("−0.5") { applyRadius(radius - 0.5f) }
+                                        Chip("−0.1") { applyRadius(radius - 0.1f) }
+                                        Chip("+0.1") { applyRadius(radius + 0.1f) }
+                                        Chip("+0.5") { applyRadius(radius + 0.5f) }
+                                    }
+                                    Slider(
+                                        value = radius.coerceIn(0.8f, 5.0f),
+                                        onValueChange = { raw ->
+                                            radius = ((raw * 10f).roundToInt() / 10f).coerceIn(0.8f, 5.0f)
+                                            radiusManual = true
+                                        },
+                                        onValueChangeFinished = {
+                                            XrStore.setRadius(radius)
+                                        },
+                                        valueRange = 0.8f..5.0f,
+                                        colors =
+                                            SliderDefaults.colors(
+                                                thumbColor = PanelTokens.Accent,
+                                                activeTrackColor = PanelTokens.Accent,
+                                                inactiveTrackColor = PanelTokens.SurfaceSunken,
+                                            ),
+                                        modifier = Modifier.fillMaxWidth().height(26.dp),
+                                    )
                                 }
                                 OptionRow(
                                     stringResource(R.string.xr_ring_follow),
@@ -635,6 +690,7 @@ fun SettingsPanel() {
                         item {
                             Section(stringResource(R.string.xr_section_about)) {
                                 MetaText(stringResource(R.string.xr_about_line, BuildConfig.VERSION_NAME))
+                                MetaText(stringResource(R.string.xr_about_build, BuildConfig.BUILD_DATE, BuildConfig.GIT_COMMIT))
                             }
                         }
                     }

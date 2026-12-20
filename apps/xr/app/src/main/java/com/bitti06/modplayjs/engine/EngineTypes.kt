@@ -16,7 +16,7 @@ data class TransportSettings(
     val panSeparation: Int = 100,
     val sampleRate: Int? = null,
     val interpolation: Int = 2,
-    val numVoices: Int = 32,
+    val numVoices: Int = 64,
     val tempoFactor: Double = 1.0,
 )
 
@@ -37,7 +37,7 @@ data class MixerSettings(
 data class SidSettings(
     val model: Int = 0,
     val videoStandard: Int? = null,
-    val quality: String = "light",
+    val quality: String = "hq",
     val stereo: Int = 0,
     val volume: Int = 255,
 )

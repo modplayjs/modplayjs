@@ -1,4 +1,7 @@
 import java.io.File
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import org.gradle.api.tasks.PathSensitivity
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -250,8 +253,8 @@ configure<com.android.build.api.dsl.ApplicationExtension> {
         applicationId = "com.bitti06.modplayjs.xr"
         minSdk = 34
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.5.4"
+        versionCode = 7
+        versionName = "0.5.5"
 
         // Meta Horizon Store App ID for VRC.Quest.Security.1 entitlement check.
         // Pass -PmetaAppId=... or set META_APP_ID in the environment for Store builds.
@@ -260,6 +263,23 @@ configure<com.android.build.api.dsl.ApplicationExtension> {
                 ?: System.getenv("META_APP_ID")
                 ?: "1324705044069969"
         buildConfigField("String", "META_APP_ID", "\"$metaAppId\"")
+
+        val buildDate =
+            ZonedDateTime.now(ZoneOffset.UTC)
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'"))
+        val gitCommit =
+            runCatching {
+                ProcessBuilder("git", "rev-parse", "--short", "HEAD")
+                    .directory(repoRoot)
+                    .redirectErrorStream(true)
+                    .start()
+                    .inputStream
+                    .bufferedReader()
+                    .readText()
+                    .trim()
+            }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "unknown"
+        buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
+        buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
 
         ndk { abiFilters += listOf("arm64-v8a") }
 

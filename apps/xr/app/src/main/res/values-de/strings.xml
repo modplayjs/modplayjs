@@ -146,6 +146,7 @@
     <string name="xr_lang_en">English</string>
     <string name="xr_licenses_text">modplay Engine — BSD-3-Clause\nV8 — BSD-Style (Google)\nMeta Spatial SDK 0.15 — Meta Platform Technologies SDK License\nAndroidX — Apache-2.0</string>
     <string name="xr_about_line">modplay XR %1$s · Engine BSD-3 · Meta Spatial SDK 0.15</string>
+    <string name="xr_about_build">Build %1$s · Commit %2$s</string>
     <string name="xr_debug_stereo">Stereopfad</string>
     <string name="xr_debug_off">Spatial ist aus: im Stereopfad gibt es keine Objekte. In den Einstellungen einschalten.</string>
     <string name="xr_debug_hint">Marker im Raum: Kugel pro Objekt, Größe = Pegel, Farbe = Kanal.</string>

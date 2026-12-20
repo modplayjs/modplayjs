@@ -934,6 +934,28 @@ function xmLoad(bytes, ctx) {
     mod.mvol = 48;
     applyMptPreamp(mod);
   }
+  const isMptOrOpenMpt = isMpt116 || isMptOld || trackerName.startsWith("OpenMPT ");
+  if (isMptOrOpenMpt) {
+    let hasFilterMacro = false;
+    for (const pat of mod.patterns) {
+      for (const trk of pat.tracks) {
+        for (const ev of trk.event) {
+          if (ev.fxt === 34) {
+            ev.fxt = FX.FX_PANBRELLO;
+          } else if (ev.fxt === 35) {
+            ev.fxt = FX.FX_MACRO;
+            hasFilterMacro = true;
+          } else if (ev.fxt === 36) {
+            ev.fxt = FX.FX_MACROSMOOTH;
+            hasFilterMacro = true;
+          }
+        }
+      }
+    }
+    if (hasFilterMacro) {
+      quirk |= Quirk.FILTER;
+    }
+  }
   const chs = [];
   for (let i = 0; i < mod.chn; i++) {
     chs.push({ pan: 128, vol: 64, flg: 0 });

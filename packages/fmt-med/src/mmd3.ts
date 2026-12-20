@@ -332,7 +332,7 @@ export function mmd3Load(bytes: Uint8Array, ctx: LoadCtx): ModuleData {
     seek(start + blockarr[i]!);
     const blockNumtracks = u16();
     const blockLines = u16();
-    u32(); // FIXME: should try to load extra command pages when they exist.
+    const blockInfoPtr = u32();
 
     const rows = blockLines + 1;
     const size = blockNumtracks * rows * 4;
@@ -363,6 +363,50 @@ export function mmd3Load(bytes: Uint8Array, ctx: LoadCtx): ModuleData {
         mmdXlatFx(e, bpmOn, bpmlen, med8ch, hexvol);
         perTrack[k]![j] = e;
         p += 4;
+      }
+    }
+
+    // Load OctaMED V6+ extra command pages (BlockInfo -> BlockCmdPageTable)
+    // into the secondary effect column (f2t/f2p) when present.
+    if (blockInfoPtr !== 0 && start + blockInfoPtr + 16 <= bytes.length) {
+      seek(start + blockInfoPtr + 12);
+      const pageTablePtr = u32();
+      if (pageTablePtr !== 0 && start + pageTablePtr + 4 <= bytes.length) {
+        seek(start + pageTablePtr);
+        const numPages = Math.min(u16(), 8);
+        u16(); // reserved
+        const pagePtrs: number[] = [];
+        for (let pg = 0; pg < numPages; pg++) {
+          if (pos + 4 > bytes.length) break;
+          pagePtrs.push(u32());
+        }
+        const pageSize = blockNumtracks * rows * 2;
+        for (const pagePtr of pagePtrs) {
+          if (pagePtr === 0 || start + pagePtr + pageSize > bytes.length) continue;
+          let pp = start + pagePtr;
+          for (let j = 0; j < rows; j++) {
+            for (let k = 0; k < blockNumtracks; k++) {
+              const cmd = bytes[pp]!;
+              const val = bytes[pp + 1]!;
+              pp += 2;
+              if (cmd === 0 && val === 0) continue;
+              if (k >= chn) continue;
+              const target = perTrack[k]![j]!;
+              const tmp: Event = { note: target.note, ins: target.ins, vol: 0, fxt: cmd, fxp: val, f2t: 0, f2p: 0 };
+              mmdXlatFx(tmp, bpmOn, bpmlen, med8ch, hexvol);
+              if (tmp.vol && !target.vol) target.vol = tmp.vol;
+              if (tmp.fxt !== 0 || tmp.fxp !== 0) {
+                if (target.fxt === 0 && target.fxp === 0) {
+                  target.fxt = tmp.fxt;
+                  target.fxp = tmp.fxp;
+                } else if (target.f2t === 0 && target.f2p === 0) {
+                  target.f2t = tmp.fxt;
+                  target.f2p = tmp.fxp;
+                }
+              }
+            }
+          }
+        }
       }
     }
 

@@ -140,12 +140,12 @@ void SpatialBusMixer::toPcm16(const float* src, int16_t* dst, int n, float headr
 // ---------------------------------------------------------------- reverb
 
 void SpatialBusMixer::ReverbChannel::configure(int sampleRate, float rt60, int offset, bool allocBuffers) {
-    // Freeverb's prime delay lengths, rescaled to the running sample rate.
-    static const int kComb[4] = {1116, 1188, 1277, 1356};
-    static const int kAllpass[2] = {556, 441};
+    // Full 8-comb + 4-allpass Freeverb prime delay lengths, rescaled to the running sample rate.
+    static const int kComb[8] = {1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617};
+    static const int kAllpass[4] = {556, 441, 341, 225};
     const float scale = float(sampleRate) / 44100.f;
 
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 8; ++i) {
         const int len = std::max(int(float(kComb[i]) * scale) + offset, 8);
         if (allocBuffers || int(combs[i].buf.size()) != len) {
             combs[i].buf.assign(size_t(len), 0.f);
@@ -158,7 +158,7 @@ void SpatialBusMixer::ReverbChannel::configure(int sampleRate, float rt60, int o
         combs[i].damp = 0.30f;   // the high band decays faster than the low one
     }
     if (allocBuffers) {
-        for (int i = 0; i < 2; ++i) {
+        for (int i = 0; i < 4; ++i) {
             const int len = std::max(int(float(kAllpass[i]) * scale) + offset, 8);
             allpasses[i].buf.assign(size_t(len), 0.f);
             allpasses[i].idx = 0;
@@ -169,7 +169,7 @@ void SpatialBusMixer::ReverbChannel::configure(int sampleRate, float rt60, int o
 float SpatialBusMixer::ReverbChannel::process(float x) {
     float sum = 0.f;
     for (auto& c : combs) sum += c.process(x + kDenormalGuard);
-    sum *= 0.55f;
+    sum *= 0.275f;
     for (auto& a : allpasses) sum = a.process(sum);
     return sum;
 }
@@ -190,11 +190,16 @@ void SpatialBusMixer::configure(int sampleRate, int frames, int buses) {
         rt.curN = rt.tgtN = 0;
         rt.rcurN = rt.rtgtN = 0;
         rt.airState = 0.f;
-        rt.airCoef = 0.f;
-        rt.lowPass.reset();
-        rt.highPass.reset();
-        lowPassCoef(rt.lowPass, float(sampleRate_), kCrossoverHz);
-        highPassCoef(rt.highPass, float(sampleRate_), kCrossoverHz);
+        rt.airCoef = 1.f;
+        rt.reflLpfState = 0.f;
+        rt.lowPass1.reset();
+        rt.lowPass2.reset();
+        rt.highPass1.reset();
+        rt.highPass2.reset();
+        lowPassCoef(rt.lowPass1, float(sampleRate_), kCrossoverHz);
+        lowPassCoef(rt.lowPass2, float(sampleRate_), kCrossoverHz);
+        highPassCoef(rt.highPass1, float(sampleRate_), kCrossoverHz);
+        highPassCoef(rt.highPass2, float(sampleRate_), kCrossoverHz);
         rt.tgtHigh = rt.tgtLow = rt.highGain = rt.lowGain = 0.f;
         // 200 ms of stem history: the longest reflected path is ~68 m.
         rt.delayBuf.assign(size_t(sampleRate_ / 5) + 4, 0.f);
@@ -412,22 +417,31 @@ void SpatialBusMixer::setSources(const float* params, int count) {
         const float g = gain * distanceGain;
 
         SourceRuntime& rt = src_[s];
+        const bool bypassAir = (occ <= 0.001f && dist <= 2.0f);
         if (occlusionMode_ == 1) {
             // Heavy / Bunker Mode: total high/mid mute (-100%), -18 dB bass drop (-90%), 400 Hz cutoff
             rt.tgtHigh = g * (1.f - 1.00f * occ);
             rt.tgtLow = g * (1.f - 0.90f * occ);
-            const float fcAir = 1500.f + 18500.f * std::exp(-dist / 12.f);
-            const float fcOcc = 16000.f * (1.f - occ) + 400.f * occ;
-            const float fc = clampf(std::min(fcAir, fcOcc), 300.f, 20000.f);
-            rt.airCoef = clampf(1.f - std::exp(-2.f * kPi * fc / float(sampleRate_)), 0.f, 1.f);
+            if (bypassAir) {
+                rt.airCoef = 1.f;
+            } else {
+                const float fcAir = 1500.f + 20500.f * std::exp(-std::max(dist - 2.f, 0.f) / 12.f);
+                const float fcOcc = 22000.f * (1.f - occ) + 400.f * occ;
+                const float fc = clampf(std::min(fcAir, fcOcc), 300.f, 22000.f);
+                rt.airCoef = clampf(1.f - std::exp(-2.f * kPi * fc / float(sampleRate_)), 0.f, 1.f);
+            }
         } else {
             // Realistic Mode: acoustic wood/baffle absorber (-12 dB high, -3 dB low, 1800 Hz cutoff)
             rt.tgtHigh = g * (1.f - 0.75f * occ);
             rt.tgtLow = g * (1.f - 0.30f * occ);
-            const float fcAir = 1500.f + 18500.f * std::exp(-dist / 12.f);
-            const float fcOcc = 16000.f * (1.f - occ) + 1800.f * occ;
-            const float fc = clampf(std::min(fcAir, fcOcc), 400.f, 20000.f);
-            rt.airCoef = clampf(1.f - std::exp(-2.f * kPi * fc / float(sampleRate_)), 0.f, 1.f);
+            if (bypassAir) {
+                rt.airCoef = 1.f;
+            } else {
+                const float fcAir = 1500.f + 20500.f * std::exp(-std::max(dist - 2.f, 0.f) / 12.f);
+                const float fcOcc = 22000.f * (1.f - occ) + 1800.f * occ;
+                const float fc = clampf(std::min(fcAir, fcOcc), 400.f, 22000.f);
+                rt.airCoef = clampf(1.f - std::exp(-2.f * kPi * fc / float(sampleRate_)), 0.f, 1.f);
+            }
         }
 
         rebuildPans(s, az, el, spread);
@@ -499,13 +513,19 @@ void SpatialBusMixer::mix(const float* stems, int sources, int frames, float* bu
             float gHigh = prevHigh;
             float gLow = prevLow;
 
+            const float airCoef = rt.airCoef;
             for (int i = 0; i < n; ++i) {
                 gHigh += dHigh;
                 gLow += dLow;
                 const float x = src[i];
-                const float lo = rt.lowPass.process(x) * gLow;
-                const float hi = rt.highPass.process(x);
-                rt.airState += rt.airCoef * (hi - rt.airState);
+                // 4th-order Linkwitz-Riley (LR4) crossover: sums flat (0 dB) in-phase at 90 Hz.
+                const float lo = rt.lowPass2.process(rt.lowPass1.process(x)) * gLow;
+                const float hi = rt.highPass2.process(rt.highPass1.process(x));
+                if (airCoef >= 0.999f) {
+                    rt.airState = hi;
+                } else {
+                    rt.airState += airCoef * (hi - rt.airState);
+                }
                 low[i] = lo;
                 high[i] = rt.airState * gHigh;
                 lowSum_[size_t(i)] += lo;
@@ -558,11 +578,16 @@ void SpatialBusMixer::mix(const float* stems, int sources, int frames, float* bu
                 float* dBuf = rt.delayBuf.data();
                 const int dLen = int(rt.delayBuf.size());
                 const int baseIdx = rt.delayIdx;
+                // Wall absorption low-pass (~5 kHz at 48 kHz) so early reflections do not sound harshly bright.
+                const float reflAlpha = 0.45f;
+                float rState = rt.reflLpfState;
                 for (int i = 0; i < n; ++i) {
                     int w = baseIdx + i;
                     if (w >= dLen) w -= dLen;
-                    dBuf[size_t(w)] = src[i];
+                    rState += reflAlpha * (src[i] - rState);
+                    dBuf[size_t(w)] = rState;
                 }
+                rt.reflLpfState = rState;
                 rt.delayIdx = baseIdx + n;
                 if (rt.delayIdx >= dLen) rt.delayIdx -= dLen;
 

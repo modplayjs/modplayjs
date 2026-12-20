@@ -174,14 +174,25 @@ const FX_SURROUND = FX.FX_SURROUND;
  * xlat_fx (s3m_load.c:129-205). Mutates the event's fxt/fxp in place.
  * `c` is unused in the C code body (kept for signature parity).
  */
-function xlatFx(_c: number, e: Event): void {
+function xlatFx(_c: number, e: Event, mptExt: boolean): boolean {
   const h = MSN(e.fxp);
   const l = LSN(e.fxp);
+
+  if (mptExt) {
+    if (e.fxt === 25 /* Yxx */) {
+      e.fxt = FX.FX_PANBRELLO;
+      return false;
+    }
+    if (e.fxt === 26 /* Zxx */) {
+      e.fxt = FX.FX_MACRO;
+      return true;
+    }
+  }
 
   if (e.fxt >= FX_TABLE.length) {
     e.fxt = 0;
     e.fxp = 0;
-    return;
+    return false;
   }
 
   e.fxt = FX_TABLE[e.fxt]!;
@@ -209,12 +220,43 @@ function xlatFx(_c: number, e: Event): void {
           e.fxp = LSN(e.fxp) | (EX_TREMOLO_WF << 4);
           break;
         case 0x5:
+          if (mptExt && l <= 3) {
+            // MPT/OpenMPT S5x: panbrello waveform
+            e.fxt = FX.FX_PANBRELLO_WF;
+            e.fxp = l;
+          } else {
+            e.fxt = 0;
+            e.fxp = 0;
+          }
+          break;
         case 0x6:
         case 0x7:
-        case 0x9:
-        case 0xa: // Ignore
           e.fxt = 0;
           e.fxp = 0;
+          break;
+        case 0x9:
+          if (mptExt && (l === 0x0 || l === 0x1)) {
+            // MPT/OpenMPT S90/S91: surround off/on
+            e.fxt = FX.FX_SURROUND;
+            e.fxp = l;
+          } else if (mptExt && (l === 0xe || l === 0xf)) {
+            // MPT/OpenMPT S9E/S9F: play forward/reverse
+            e.fxt = FX.FX_REVERSE;
+            e.fxp = l - 0xe;
+          } else {
+            e.fxt = 0;
+            e.fxp = 0;
+          }
+          break;
+        case 0xa:
+          if (mptExt) {
+            // MPT/OpenMPT SAx: high sample offset
+            e.fxt = FX.FX_HIOFFSET;
+            e.fxp = l;
+          } else {
+            e.fxt = 0;
+            e.fxp = 0;
+          }
           break;
         case 0x8: // Set pan
           e.fxt = FX_SETPAN;
@@ -253,6 +295,7 @@ function xlatFx(_c: number, e: Event): void {
       e.fxp = 0;
       break;
   }
+  return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -669,6 +712,10 @@ export function s3mLoad(bytes: Uint8Array, ctx: LoadCtx): ModuleData {
     tracksByEvent.push(tracks);
   }
 
+  const isMptOrOpenMpt =
+    trackerName.startsWith('ModPlug Tracker') || trackerName.startsWith('OpenMPT ');
+  let hasFilterMacro = false;
+
   // Read patterns (s3m_load.c:485-540). C allocates ALL pattern tracks
   // first (alloc_pattern_tracks) and only skips the DATA read for a null
   // parapointer — the pattern itself stays (empty) in the module.
@@ -734,13 +781,19 @@ export function s3mLoad(bytes: Uint8Array, ctx: LoadCtx): ModuleData {
         if (patPos + 2 > size) fail('S3M: read error in pattern data');
         event.fxt = bytes[patPos]!;
         event.fxp = bytes[patPos + 1]!;
-        xlatFx(c, event);
+        if (xlatFx(c, event, isMptOrOpenMpt)) {
+          hasFilterMacro = true;
+        }
         remaining -= 2;
         patPos += 2;
       }
     }
 
     patterns.push({ rows: 64, tracks });
+  }
+
+  if (hasFilterMacro) {
+    quirk |= Quirk.FILTER;
   }
 
   // init_instrument (s3m_load.c:545-682)
