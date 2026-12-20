@@ -38,6 +38,11 @@ val v8Dir: String? = (project.findProperty("v8Dir") as String?)
     ?: defaultV8.takeIf { File(it, "lib/libv8_monolith.a").isFile }?.absolutePath
 val v8Path = v8Dir?.replace('\\', '/')
 
+val defaultSteamAudio = File(repoRoot, "build/steam-audio")
+val steamAudioDir: String? = (project.findProperty("steamAudioDir") as String?)
+    ?: defaultSteamAudio.takeIf { File(it, "lib/arm64-v8a/libphonon.so").isFile }?.absolutePath
+val steamAudioPath = steamAudioDir?.replace('\\', '/')
+
 // Store signing: keystore.properties in app/ module, apps/xr root, or project root,
 // or the four MODPLAY_XR_* environment variables.
 val keystoreProperties =
@@ -285,15 +290,29 @@ configure<com.android.build.api.dsl.ApplicationExtension> {
 
         externalNativeBuild {
             cmake {
-                arguments += listOf("-DMODPLAY_V8=${if (v8Path != null) "ON" else "OFF"}")
+                arguments += listOf(
+                    "-DANDROID_STL=c++_shared",
+                    "-DMODPLAY_V8=${if (v8Path != null) "ON" else "OFF"}",
+                    "-DMODPLAY_STEAM_AUDIO=${if (steamAudioPath != null) "ON" else "OFF"}",
+                )
                 if (v8Path != null) {
                     arguments += listOf(
                         "-DV8_LIB=$v8Path/lib/libv8_monolith.a",
                         "-DV8_INCLUDE=$v8Path/include",
                     )
                 }
+                if (steamAudioPath != null) {
+                    arguments += listOf(
+                        "-DSTEAM_AUDIO_LIB=$steamAudioPath/lib/arm64-v8a/libphonon.so",
+                        "-DSTEAM_AUDIO_INCLUDE=$steamAudioPath/include",
+                    )
+                }
             }
         }
+    }
+
+    if (steamAudioPath != null) {
+        sourceSets.getByName("main").jniLibs.srcDir(File(steamAudioPath, "lib"))
     }
 
     externalNativeBuild {
@@ -306,6 +325,7 @@ configure<com.android.build.api.dsl.ApplicationExtension> {
     buildFeatures {
         compose = true
         buildConfig = true
+        prefab = true
     }
 
     testOptions {
@@ -384,6 +404,9 @@ dependencies {
     implementation(libs.meta.spatial.sdk.mruk)
     // Interaction SDK: hands + controllers through one pointer model.
     implementation(libs.meta.spatial.sdk.isdk)
+
+    // Google Oboe (AAudio low-latency exclusive Float32 output via Prefab).
+    implementation("com.google.oboe:oboe:1.9.3")
 
     // Meta Horizon Platform SDK (VRC.Quest.Security.1 entitlement check).
     implementation("com.meta.horizon.platform.ovr:android-platform-sdk:77.0.1")

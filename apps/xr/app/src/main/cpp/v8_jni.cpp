@@ -8,6 +8,9 @@
 #include <android/asset_manager_jni.h>
 #include "module_loader.h"
 #include "spatial_bus_mixer.h"
+#ifdef MODPLAY_STEAM_AUDIO
+#include "binaural_engine.h"
+#endif
 #include "v8.h"
 #include "libplatform/libplatform.h"
 
@@ -346,6 +349,9 @@ Java_com_bitti06_modplayjs_engine_V8Engine_nativeDestroy(JNIEnv*, jobject, jlong
 
 static std::mutex g_busMutex;
 static SpatialBusMixer* g_busMixer = nullptr;
+#ifdef MODPLAY_STEAM_AUDIO
+static BinauralEngine* g_binaural = nullptr;
+#endif
 static float* g_busPcm[SpatialBusMixer::kMaxBuses] = {};
 static float* g_reverbPcm = nullptr;
 static float* g_busFloat = nullptr;
@@ -441,18 +447,27 @@ Java_com_bitti06_modplayjs_engine_V8Engine_nativeSetSpatialRoom(
         JNIEnv*, jobject, jfloat width, jfloat depth, jfloat height, jfloat absorption) {
     std::lock_guard<std::mutex> lock(g_busMutex);
     if (g_busMixer) g_busMixer->setRoom(width, depth, height, absorption);
+#ifdef MODPLAY_STEAM_AUDIO
+    if (g_binaural) g_binaural->setRoom(width, depth, height, absorption);
+#endif
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_bitti06_modplayjs_engine_V8Engine_nativeSetSpatialWet(JNIEnv*, jobject, jint percent) {
     std::lock_guard<std::mutex> lock(g_busMutex);
     if (g_busMixer) g_busMixer->setWet(percent);
+#ifdef MODPLAY_STEAM_AUDIO
+    if (g_binaural) g_binaural->setWet(percent);
+#endif
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_bitti06_modplayjs_engine_V8Engine_nativeSetSpatialOcclusionMode(JNIEnv*, jobject, jint mode) {
     std::lock_guard<std::mutex> lock(g_busMutex);
     if (g_busMixer) g_busMixer->setOcclusionMode(mode);
+#ifdef MODPLAY_STEAM_AUDIO
+    if (g_binaural) g_binaural->setOcclusionMode(mode);
+#endif
 }
 
 extern "C" JNIEXPORT jint JNICALL
@@ -573,4 +588,164 @@ Java_com_bitti06_modplayjs_engine_V8Engine_nativeStopSpatialBuses(JNIEnv*, jobje
     for (auto& p : g_busPcm) p = nullptr;
     g_busCount = 0;
     g_busFrames = 0;
+}
+
+// ------------------------------------------------- Steam Audio + Oboe binaural
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_bitti06_modplayjs_engine_V8Engine_nativeBinauralSupported(JNIEnv*, jobject) {
+#ifdef MODPLAY_STEAM_AUDIO
+    return JNI_TRUE;
+#else
+    return JNI_FALSE;
+#endif
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_bitti06_modplayjs_engine_V8Engine_nativeStartBinaural(
+        JNIEnv*, jobject, jint sampleRate, jint blockFrames) {
+#ifdef MODPLAY_STEAM_AUDIO
+    std::lock_guard<std::mutex> lock(g_busMutex);
+    delete g_binaural;
+    g_binaural = new BinauralEngine();
+    if (!g_binaural->start(sampleRate, blockFrames)) {
+        delete g_binaural;
+        g_binaural = nullptr;
+        return JNI_FALSE;
+    }
+    return JNI_TRUE;
+#else
+    return JNI_FALSE;
+#endif
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_bitti06_modplayjs_engine_V8Engine_nativeStopBinaural(JNIEnv*, jobject) {
+#ifdef MODPLAY_STEAM_AUDIO
+    std::lock_guard<std::mutex> lock(g_busMutex);
+    delete g_binaural;
+    g_binaural = nullptr;
+#endif
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_bitti06_modplayjs_engine_V8Engine_nativeSetBinauralPaused(JNIEnv*, jobject, jboolean paused) {
+#ifdef MODPLAY_STEAM_AUDIO
+    std::lock_guard<std::mutex> lock(g_busMutex);
+    if (g_binaural) g_binaural->setPaused(paused == JNI_TRUE);
+#endif
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_bitti06_modplayjs_engine_V8Engine_nativeFlushBinaural(JNIEnv*, jobject) {
+#ifdef MODPLAY_STEAM_AUDIO
+    std::lock_guard<std::mutex> lock(g_busMutex);
+    if (g_binaural) g_binaural->flush();
+#endif
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_bitti06_modplayjs_engine_V8Engine_nativeSetBinauralListener(
+        JNIEnv*, jobject,
+        jfloat px, jfloat py, jfloat pz,
+        jfloat fx, jfloat fy, jfloat fz,
+        jfloat ux, jfloat uy, jfloat uz) {
+#ifdef MODPLAY_STEAM_AUDIO
+    BinauralEngine* eng = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(g_busMutex);
+        eng = g_binaural;
+    }
+    if (eng) eng->setListenerPose(px, py, pz, fx, fy, fz, ux, uy, uz);
+#endif
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_bitti06_modplayjs_engine_V8Engine_nativeSetBinauralSources(
+        JNIEnv* env, jobject, jfloatArray params, jint count) {
+#ifdef MODPLAY_STEAM_AUDIO
+    if (!params || count <= 0) return;
+    const jsize len = env->GetArrayLength(params);
+    if (len < count * 9) return;
+    std::lock_guard<std::mutex> lock(g_busMutex);
+    if (!g_binaural) return;
+    g_paramScratch.resize(size_t(len));
+    env->GetFloatArrayRegion(params, 0, len, g_paramScratch.data());
+    g_binaural->setSources(g_paramScratch.data(), count);
+#endif
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_bitti06_modplayjs_engine_V8Engine_nativeRenderBinauralSpatial(
+        JNIEnv* env, jobject, jlong h, jint sources, jint frames, jfloatArray peaksOut) {
+#ifdef MODPLAY_STEAM_AUDIO
+    Engine* e = engine(h);
+    if (!e || sources <= 0 || frames <= 0) return -1;
+
+    v8::Isolate::Scope isolate_scope(e->isolate);
+    v8::HandleScope handle_scope(e->isolate);
+    auto ctx = e->context.Get(e->isolate);
+    v8::Context::Scope context_scope(ctx);
+    v8::TryCatch try_catch(e->isolate);
+    v8::Local<v8::Value> fnv = get_fn(e, "renderSpatial");
+    if (fnv.IsEmpty() || !fnv->IsFunction()) return 0;
+    v8::Local<v8::Value> args[1] = { v8::Integer::New(e->isolate, frames) };
+    v8::Local<v8::Value> res;
+    if (!fnv.As<v8::Function>()->Call(ctx, fnv, 1, args).ToLocal(&res)) {
+        if (try_catch.HasCaught()) LOGE("renderSpatial: %s", to_string(e, try_catch.Exception()).c_str());
+        return 0;
+    }
+    if (!res->IsFloat32Array()) return 0;
+    v8::Local<v8::Float32Array> arr = res.As<v8::Float32Array>();
+    const size_t len = arr->Length();
+    if (len == 0) return 0;
+
+    auto store = arr->Buffer()->GetBackingStore();
+    const auto* base = static_cast<const float*>(store->Data()) + (arr->ByteOffset() / sizeof(float));
+
+    const int srcCount = std::min(int(sources), BinauralEngine::kMaxSources);
+    const size_t expected = size_t(srcCount) * size_t(frames);
+    const float* stemPtr = base;
+    if (len < expected) {
+        g_stemScratch.assign(expected, 0.f);
+        const int actualFrames = std::min(int(len) / srcCount, int(frames));
+        if (actualFrames > 0) {
+            for (int ch = 0; ch < srcCount; ++ch) {
+                std::memcpy(
+                    g_stemScratch.data() + size_t(ch) * size_t(frames),
+                    base + size_t(ch) * size_t(actualFrames),
+                    size_t(actualFrames) * sizeof(float));
+            }
+        }
+        stemPtr = g_stemScratch.data();
+    }
+
+    if (peaksOut) {
+        const jsize cap = env->GetArrayLength(peaksOut);
+        const int peakCount = std::min(srcCount, int(cap));
+        if (peakCount > 0) {
+            g_paramScratch.resize(size_t(peakCount));
+            for (int ch = 0; ch < peakCount; ++ch) {
+                const float* chPtr = stemPtr + size_t(ch) * size_t(frames);
+                float peak = 0.f;
+                for (int i = 0; i < frames; ++i) {
+                    const float a = std::fabs(chPtr[i]);
+                    if (a > peak) peak = a;
+                }
+                g_paramScratch[size_t(ch)] = peak;
+            }
+            env->SetFloatArrayRegion(peaksOut, 0, peakCount, g_paramScratch.data());
+        }
+    }
+
+    BinauralEngine* bin = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(g_busMutex);
+        bin = g_binaural;
+    }
+    if (!bin || !bin->processAndEnqueue(stemPtr, srcCount, frames)) return -1;
+    return static_cast<jint>(len);
+#else
+    return -1;
+#endif
 }

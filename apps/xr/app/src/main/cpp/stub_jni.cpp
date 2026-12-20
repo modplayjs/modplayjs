@@ -44,3 +44,27 @@ extern "C" JNIEXPORT jboolean JNICALL
 Java_com_bitti06_modplayjs_engine_V8Engine_nativeInstallFormat(JNIEnv*, jobject, jlong, jstring) {
     return JNI_FALSE;
 }
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_bitti06_modplayjs_engine_V8Engine_nativeBinauralSupported(JNIEnv*, jobject) {
+    return JNI_FALSE;
+}
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_bitti06_modplayjs_engine_V8Engine_nativeStartBinaural(JNIEnv*, jobject, jint, jint) {
+    return JNI_FALSE;
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_bitti06_modplayjs_engine_V8Engine_nativeStopBinaural(JNIEnv*, jobject) {}
+extern "C" JNIEXPORT void JNICALL
+Java_com_bitti06_modplayjs_engine_V8Engine_nativeSetBinauralPaused(JNIEnv*, jobject, jboolean) {}
+extern "C" JNIEXPORT void JNICALL
+Java_com_bitti06_modplayjs_engine_V8Engine_nativeFlushBinaural(JNIEnv*, jobject) {}
+extern "C" JNIEXPORT void JNICALL
+Java_com_bitti06_modplayjs_engine_V8Engine_nativeSetBinauralListener(
+        JNIEnv*, jobject, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat) {}
+extern "C" JNIEXPORT void JNICALL
+Java_com_bitti06_modplayjs_engine_V8Engine_nativeSetBinauralSources(JNIEnv*, jobject, jfloatArray, jint) {}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_bitti06_modplayjs_engine_V8Engine_nativeRenderBinauralSpatial(
+        JNIEnv*, jobject, jlong, jint, jint, jfloatArray) {
+    return -1;
+}

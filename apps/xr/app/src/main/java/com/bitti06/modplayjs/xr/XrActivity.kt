@@ -397,9 +397,14 @@ class XrActivity : AppSystemActivity(), XrHost {
                     // changes). 30 Hz keeps a walking ring smooth; the mixer
                     // smooths the gains on top.
                     val now = System.nanoTime()
+                    // 90 Hz head orientation for native Steam Audio HRTF tracking.
+                    val liveHead = readHeadPose()
+                    if (liveHead != null) {
+                        player.setListenerPose(liveHead)
+                    }
                     if (now - lastSpatialFeedNs >= SPATIAL_FEED_NS) {
                         lastSpatialFeedNs = now
-                        readHeadPose()?.let { head ->
+                        liveHead?.let { head ->
                             val frame = HeadFrames.of(head)
                             player.setListener(frame.x, frame.y, frame.z, frame.yaw, frame.pitch)
                             if (placement.onHead(frame.pose, now, panelHost.entities)) {

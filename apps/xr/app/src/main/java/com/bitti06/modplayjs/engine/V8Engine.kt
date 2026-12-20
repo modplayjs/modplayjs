@@ -179,6 +179,40 @@ class V8Engine(
         if (handle != 0L) nativeStopSpatialBuses()
     }
 
+    // ----------------------------------------- Steam Audio + Oboe binaural
+
+    fun binauralSupported(): Boolean = handle != 0L && nativeBinauralSupported()
+
+    fun startBinaural(sampleRate: Int, blockFrames: Int): Boolean =
+        handle != 0L && nativeStartBinaural(sampleRate, blockFrames)
+
+    fun stopBinaural() {
+        if (handle != 0L) nativeStopBinaural()
+    }
+
+    fun setBinauralPaused(paused: Boolean) {
+        if (handle != 0L) nativeSetBinauralPaused(paused)
+    }
+
+    fun flushBinaural() {
+        if (handle != 0L) nativeFlushBinaural()
+    }
+
+    fun setBinauralListener(
+        px: Float, py: Float, pz: Float,
+        fx: Float, fy: Float, fz: Float,
+        ux: Float, uy: Float, uz: Float,
+    ) {
+        if (handle != 0L) nativeSetBinauralListener(px, py, pz, fx, fy, fz, ux, uy, uz)
+    }
+
+    fun setBinauralSources(params: FloatArray, count: Int) {
+        if (handle != 0L) nativeSetBinauralSources(params, count)
+    }
+
+    fun renderBinauralSpatial(sources: Int, frames: Int, peaksOut: FloatArray?): Int =
+        if (handle == 0L) -1 else nativeRenderBinauralSpatial(handle, sources, frames, peaksOut)
+
     private external fun nativeCreate(
         assets: android.content.res.AssetManager,
         overlayRoot: String?,
@@ -249,6 +283,31 @@ class V8Engine(
     private external fun nativeMixSpatial(stems: FloatArray, sources: Int, frames: Int): Int
 
     private external fun nativeStopSpatialBuses()
+
+    private external fun nativeBinauralSupported(): Boolean
+
+    private external fun nativeStartBinaural(sampleRate: Int, blockFrames: Int): Boolean
+
+    private external fun nativeStopBinaural()
+
+    private external fun nativeSetBinauralPaused(paused: Boolean)
+
+    private external fun nativeFlushBinaural()
+
+    private external fun nativeSetBinauralListener(
+        px: Float, py: Float, pz: Float,
+        fx: Float, fy: Float, fz: Float,
+        ux: Float, uy: Float, uz: Float,
+    )
+
+    private external fun nativeSetBinauralSources(params: FloatArray, count: Int)
+
+    private external fun nativeRenderBinauralSpatial(
+        handle: Long,
+        sources: Int,
+        frames: Int,
+        peaksOut: FloatArray?,
+    ): Int
 
     private external fun nativeInstallFormat(handle: Long, format: String): Boolean
 

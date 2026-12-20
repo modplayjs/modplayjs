@@ -217,6 +217,9 @@ class XrPlayer(
     /** The bus tracks are playing and the native mixer may write into them. */
     @Volatile private var busesReady = false
 
+    /** True when single-stream Steam Audio + Oboe binaural output is active. */
+    @Volatile private var binauralActive = false
+
     /** Only a teardown changes this, so a track change cannot orphan entities. */
     @Volatile private var busGraphGeneration = 0
 
@@ -257,8 +260,9 @@ class XrPlayer(
     /** Both sets, as reflectionTaps reads them. */
     private var reflectors = FloatArray(0)
 
-    /** Reused every push; 6 floats per source. */
+    /** Reused every push; 6 floats per source (32-bus) and 9 floats per source (binaural). */
     private val sourceParams = FloatArray(MAX_SOURCES * 6)
+    private val binauralSourceParams = FloatArray(MAX_SOURCES * 9)
     private var lastSourceAt = 0L
 
     /** Invalidates a pending create when the outputs are rebuilt again. */
@@ -857,9 +861,29 @@ class XrPlayer(
                 return
             }
             val channels = outChannels
-            if (channels <= 0 || busTracks.isEmpty()) return
+            if (channels <= 0) return
             val wantPeaks = debugVisible || settings.view.visualizer != "off"
             val peaks = if (wantPeaks) peakScratch else null
+            if (binauralActive) {
+                val n = eng.renderBinauralSpatial(channels, BLOCK, peaks)
+                if (n > 0) {
+                    if (wantPeaks) {
+                        if (levels.size != channels) levels = FloatArray(channels)
+                        for (ch in 0 until channels) {
+                            val peak = peakScratch[ch]
+                            levels[ch] = if (peak > levels[ch]) peak else levels[ch] * 0.85f
+                        }
+                    }
+                    return
+                }
+                if (n == 0) {
+                    playing = false
+                    publish(false)
+                    notifyEnded()
+                }
+                return
+            }
+            if (busTracks.isEmpty()) return
             val n = eng.renderAndMixSpatial(channels, BLOCK, peaks)
             if (n > 0) {
                 if (wantPeaks) {
@@ -992,7 +1016,20 @@ class XrPlayer(
      * for a track change - only the source parameters are pushed afterwards.
      */
     private fun ensureBuses() {
-        if (busTracks.isNotEmpty()) return
+        if (binauralActive || busTracks.isNotEmpty()) return
+        // Prefer single-stream Steam Audio + Oboe binaural HRTF when available:
+        // replaces 33 AudioTracks with 1 exclusive 48 kHz Float32 AAudio stream.
+        val eng = engine
+        if (eng != null && eng.binauralSupported() && eng.startBinaural(SAMPLE_RATE, BLOCK)) {
+            binauralActive = true
+            busGraphReady = true
+            busesReady = true
+            eng.setSpatialRoom(roomWidth, roomDepth, roomHeight, roomAbsorption)
+            eng.setSpatialWet(wetPercent)
+            eng.setSpatialOcclusionMode(occlusionMode)
+            Log.i(TAG, "audio output: Steam Audio + Oboe single-stream binaural HRTF (${SAMPLE_RATE}Hz Float32)")
+            return
+        }
         val feature = spatialAudio ?: return
 
         val tracks =
@@ -1091,6 +1128,11 @@ class XrPlayer(
 
     /** Start (or resume) the fixed graph. Audio thread only. */
     private fun startBuses() {
+        if (binauralActive) {
+            engine?.setBinauralPaused(false)
+            busesReady = true
+            return
+        }
         if (!busesReady) {
             val silence = ByteBuffer.allocateDirect(BLOCK * BYTES_PER_SAMPLE)
                 .order(ByteOrder.nativeOrder())
@@ -1316,7 +1358,10 @@ class XrPlayer(
         outputs.clear()
         // The bus graph survives a track change; only its audio stops. Pausing
         // and flushing drops the queued blocks so the next module starts clean.
-        if (busesReady) {
+        if (binauralActive) {
+            engine?.setBinauralPaused(true)
+            engine?.flushBinaural()
+        } else if (busesReady) {
             for (track in busTracks) {
                 runCatching { track.pause() }
                 runCatching { track.flush() }
@@ -1342,6 +1387,10 @@ class XrPlayer(
         }
         outputs.clear()
         runCatching { engine?.stopSpatialBuses() }
+        if (binauralActive) {
+            runCatching { engine?.stopBinaural() }
+            binauralActive = false
+        }
         for (track in busTracks) {
             runCatching { track.stop() }
             runCatching { track.release() }
@@ -1662,13 +1711,27 @@ class XrPlayer(
             val azimuth = Math.toDegrees(kotlin.math.atan2(vx.toDouble(), vz2.toDouble())).toFloat()
             val elevation = Math.toDegrees(kotlin.math.atan2(vy.toDouble(), horizontal.toDouble())).toFloat()
 
+            val occ = occlusion(listener, position, boxes)
             val base = i * 6
             params[base] = azimuth
             params[base + 1] = elevation
             params[base + 2] = distance
             params[base + 3] = 1f
             params[base + 4] = spreadDeg
-            params[base + 5] = occlusion(listener, position, boxes)
+            params[base + 5] = occ
+
+            if (binauralActive) {
+                val b9 = i * 9
+                binauralSourceParams[b9] = position.x
+                binauralSourceParams[b9 + 1] = position.y
+                binauralSourceParams[b9 + 2] = position.z
+                binauralSourceParams[b9 + 3] = distance
+                binauralSourceParams[b9 + 4] = 1f
+                binauralSourceParams[b9 + 5] = spreadDeg
+                binauralSourceParams[b9 + 6] = occ
+                binauralSourceParams[b9 + 7] = elevation
+                binauralSourceParams[b9 + 8] = azimuth
+            }
 
             // Early reflections from the real geometry, computed here at the
             // same 10 Hz cadence as the source params.
@@ -1682,8 +1745,12 @@ class XrPlayer(
                 rb += 3
             }
         }
-        eng.setSpatialSources(params, channels)
-        eng.setSpatialReflections(refl, channels)
+        if (binauralActive) {
+            eng.setBinauralSources(binauralSourceParams, channels)
+        } else {
+            eng.setSpatialSources(params, channels)
+            eng.setSpatialReflections(refl, channels)
+        }
     }
 
     /**
@@ -1925,6 +1992,24 @@ class XrPlayer(
             lastTiltPlaceNs = now
             placeBuses()
         }
+    }
+
+    /**
+     * 90 Hz head-pose update for Steam Audio binaural HRTF + AmbiX rotation.
+     * Computes rotated forward (0,0,1) and up (0,1,0) vectors with zero allocation.
+     */
+    fun setListenerPose(pose: Pose) {
+        if (!binauralActive) return
+        val q = pose.q
+        // Rotate +Z (0, 0, 1) by quaternion q
+        val fx = 2f * (q.x * q.z + q.w * q.y)
+        val fy = 2f * (q.y * q.z - q.w * q.x)
+        val fz = 1f - 2f * (q.x * q.x + q.y * q.y)
+        // Rotate +Y (0, 1, 0) by quaternion q
+        val ux = 2f * (q.x * q.y - q.w * q.z)
+        val uy = 1f - 2f * (q.x * q.x + q.z * q.z)
+        val uz = 2f * (q.y * q.z + q.w * q.x)
+        engine?.setBinauralListener(pose.t.x, pose.t.y, pose.t.z, fx, fy, fz, ux, uy, uz)
     }
 
     /** Seven floats per occluding panel: centre, yaw, half extents. */
